@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.0.3"
+version = "1.0.4"
 
 repositories {
     mavenCentral()
@@ -46,13 +46,11 @@ intellijPlatform {
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.0.3 — changed-files tree</b></p>
+            <p><b>1.0.4 — accurate changed-file summary</b></p>
             <ul>
-              <li>The right side now shows a directory tree of changed files, not an embedded diff.</li>
-              <li>Directories show cumulative file counts; files use native VCS status colours and icons.</li>
-              <li>Double-click a file, press Ctrl+D, or use Show Diff to open the native diff viewer.</li>
-              <li>Files are loaded asynchronously, cached per commit, and stale results are discarded.</li>
-              <li>Multi-row commit selection follows the focused row.</li>
+              <li>Renamed and copied files now have their own summary counters instead of sharing another category.</li>
+              <li>The summary and the file tree use the same status categories, so the totals always match the visible files.</li>
+              <li>Includes the 1.0.3 changed-files tree, directory counts and native diff on double-click or Ctrl+D.</li>
               <li>Per-commit target branches, multi-branch pushes, push options, settings, refresh and HEAD-change handling remain.</li>
             </ul>
         """.trimIndent()

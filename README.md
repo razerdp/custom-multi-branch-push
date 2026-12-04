@@ -9,7 +9,7 @@ need each ticket to land on its own remote branch, so a merge request does not p
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.0.3**
+- Version: **1.0.4**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -46,10 +46,12 @@ in commits from other tickets.
   full-OID refspec (`<sha>:refs/heads/<branch>`).
 - Push different commit groups to different remote branches in one operation.
 - Changed-files tree for the focused commit: directories show cumulative file counts,
-  files use native IntelliJ VCS status colours/icons (added/modified/deleted).
+  files use native IntelliJ VCS status colours/icons (added, renamed, copied, modified, deleted).
 - Double-click a file, press **Ctrl+D**, or use **Show Diff** to open the native
   IntelliJ diff viewer; no diff is computed automatically when selecting a commit.
-- Summary line with total files and added/modified/deleted counts.
+- Summary line with total files and added/renamed/copied/modified/deleted counts; the
+  categories come from the same status model as the tree, so renamed files are never
+  folded into added or modified.
 - GitLab-style push options (`-o merge_request.*`, `-o ci.skip`, etc.), plus tags,
   Git hooks and force-with-lease.
 - Option presets and defaults are stored in IDE settings
@@ -70,7 +72,7 @@ in commits from other tickets.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.0.3.zip` from the release.
+1. Download `custom-multi-branch-push-1.0.4.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -189,7 +191,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.0.3.zip
+build/distributions/custom-multi-branch-push-1.0.4.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -213,7 +215,7 @@ Run the complete suite with:
 gradlew.bat test
 ```
 
-The suite contains 72 unit/integration tests. It covers commit grouping, refspec
+The suite contains 75 unit/integration tests. It covers commit grouping, refspec
 and push-argument generation, branch-name validation, settings serialization and
 migration, branch filtering, refresh/selection preservation, and a real
 `git push` against a temporary bare repository. Read-only Git commands are also
@@ -241,7 +243,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.0.3
+- 版本：1.0.4
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -253,6 +255,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 - 按目标分支分组，每个分支一次 `git push`，refspec 为
   `<完整提交SHA>:refs/heads/<目标分支>`。
 - 右侧显示当前焦点提交的变更文件树（目录累计文件数、原生 VCS 状态颜色/图标）。
+- 摘要中的 added / renamed / copied / modified / deleted 与文件树使用同一状态模型，重命名不会计入 added 或 modified。
 - 双击文件、Ctrl+D 或 Show Diff 打开原生 IntelliJ diff；选中提交时不再自动计算 diff。
 - 支持 `Push tags`、`Run Git hooks`、`Force with lease`。
 - 支持 GitLab push options（`merge_request.create`、`merge_request.target=hotfix`
@@ -274,7 +277,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.0.3.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.0.4.zip`。
 
 ### 已知限制
 

@@ -1,4 +1,4 @@
-# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.0.3
+# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.0.4
 
 This guide is for the first public release. **Do not publish or upload until the
 owner has reviewed the signed ZIP and the listing text.** No secrets belong in this
@@ -36,7 +36,7 @@ Notes:
 | --- | --- |
 | Plugin ID | `com.custompush.multibranch` |
 | Name | Custom Multi-Branch Push |
-| Version | 1.0.3 |
+| Version | 1.0.4 |
 | License | MIT |
 | Vendor | `razerdp` |
 | Supported IDEs | 2025.2 (252) through 2026.3 (263.*) |
@@ -52,7 +52,7 @@ publication.
 - **Tagline / short description:** Push selected commits to different remote
   branches in one Git push flow.
 - **Description:** use `marketplace/description.html`.
-- **Change notes for 1.0.3:** use `marketplace/change-notes.html`.
+- **Change notes for 1.0.4:** use `marketplace/change-notes.html`.
 - **Category:** Version Control.
 - **Tags:** git, push, branches, merge request, gitlab, vcs.
 - **License:** MIT.
@@ -96,20 +96,21 @@ mouse or keyboard automation was used.
 ## Release status
 
 **1.0.2 is currently under JetBrains review.** Do not replace or update that
-submission while it is in review. Prepare 1.0.3 locally, but upload it only after
-the 1.0.2 review is complete and the owner explicitly approves the next release.
-The 1.0.2 signed and unsigned ZIPs are preserved locally and must not be deleted.
+submission while it is in review. The 1.0.3 source and tag are already on GitHub;
+1.0.4 source/tag is prepared locally. Upload 1.0.4 only after the 1.0.2 review is
+complete and the owner explicitly approves the next release. The 1.0.2 and 1.0.3
+signed/unsigned ZIPs are preserved locally and must not be deleted.
 
 ## First upload (manual)
 
-The first version (1.0.2) was submitted manually. For the subsequent 1.0.3
+The first version (1.0.2) was submitted manually. For the subsequent 1.0.4
 release, use the Marketplace console or the Gradle task below after 1.0.2 is
 approved:
 
 1. Sign in at <https://plugins.jetbrains.com/> with the vendor account.
 2. Open **Upload plugin** in the vendor console.
 3. Upload the **signed** ZIP:
-   `build/distributions/custom-multi-branch-push-1.0.3-signed.zip`
+   `build/distributions/custom-multi-branch-push-1.0.4-signed.zip`
 4. Paste the listing content and change notes from this directory.
 5. Add the screenshots and verify the icons render in both light and dark themes.
 6. Select **free** / **non-trader**, MIT license, public source and issue links.

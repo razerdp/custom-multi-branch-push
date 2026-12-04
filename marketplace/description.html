@@ -24,7 +24,9 @@ anything is pushed.</p>
       target branch and pushed sequentially with full-SHA refspecs
       (<code>&lt;sha&gt;:refs/heads/&lt;branch&gt;</code>).</li>
   <li><b>Changed-files tree</b> — the focused commit's files are grouped by directory;
-      directories show cumulative counts and files use native VCS status colours/icons.</li>
+      directories show cumulative counts and files use native VCS status colours/icons.
+      The summary counts added, renamed, copied, modified and deleted files separately,
+      using the same status model as the tree.</li>
   <li><b>Native diff on demand</b> — double-click a file, press Ctrl+D, or use
       Show Diff to open the IDE's native diff viewer; nothing is diffed automatically.</li>
   <li><b>GitLab push options</b> — presets such as
@@ -90,7 +92,8 @@ configuration.</p>
 <ul>
   <li>逐提交指定目标分支，也支持多选批量设置。</li>
   <li>按目标分支分组，一次操作推送多个分支，refspec 使用完整提交 SHA。</li>
-  <li>变更文件树：目录累计文件数，文件使用原生 VCS 状态颜色/图标。</li>
+  <li>变更文件树：目录累计文件数，文件使用原生 VCS 状态颜色/图标；摘要分别统计
+      added / renamed / copied / modified / deleted，与文件树使用同一状态模型。</li>
   <li>双击文件、Ctrl+D 或 Show Diff 打开原生 diff；选中提交时不会自动计算 diff。</li>
   <li>GitLab push options：<code>merge_request.create</code>、
       <code>merge_request.target=hotfix</code>、

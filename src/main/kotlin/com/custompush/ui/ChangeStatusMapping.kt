@@ -13,7 +13,7 @@ object ChangeStatusMapping {
     fun fileStatus(change: CommitFileChange): FileStatus = when (ChangeStatus.category(change.status)) {
         ChangeCategory.ADDED -> FileStatus.ADDED
         ChangeCategory.DELETED -> FileStatus.DELETED
-        ChangeCategory.MODIFIED -> FileStatus.MODIFIED
+        ChangeCategory.RENAMED, ChangeCategory.COPIED, ChangeCategory.MODIFIED -> FileStatus.MODIFIED
     }
 
     /**

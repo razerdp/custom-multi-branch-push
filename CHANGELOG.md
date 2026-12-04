@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.0.4] - 2026-12-04
+
+### Fixed
+
+- The changed-files summary now counts renamed and copied files as their own
+  categories. Rename/copy entries previously shared the modified category, so the
+  summary could not be reconciled with the tree's "Renamed" / "Copied" labels.
+  Both the tree and the summary now use one status model, and the category counts
+  add up to the displayed file total.
+- Added regression tests covering R and C categories, renamed/copied counts, and
+  the total/leaf count invariant.
+
+### Changed
+
+- Regenerated the main-window screenshot with the corrected summary and a selected
+  file so the Show Diff action is visibly enabled.
+
 ## [1.0.3] - 2026-12-04
 
 ### Changed

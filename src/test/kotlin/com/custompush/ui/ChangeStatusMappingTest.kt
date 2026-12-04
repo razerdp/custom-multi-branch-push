@@ -22,12 +22,15 @@ class ChangeStatusMappingTest {
 
         assertEquals(ChangeCategory.ADDED, ChangeStatus.category('A'))
         assertEquals(ChangeCategory.DELETED, ChangeStatus.category('D'))
-        assertEquals(ChangeCategory.MODIFIED, ChangeStatus.category('R'))
+        assertEquals(ChangeCategory.RENAMED, ChangeStatus.category('R'))
+        assertEquals(ChangeCategory.COPIED, ChangeStatus.category('C'))
+        assertEquals(ChangeCategory.MODIFIED, ChangeStatus.category('M'))
+        assertEquals(ChangeCategory.MODIFIED, ChangeStatus.category('T'))
     }
 
     @Test
     fun statusIconsArePlatformIcons() {
-        listOf('A', 'M', 'D', 'R').forEach { code ->
+        listOf('A', 'M', 'D', 'R', 'C').forEach { code ->
             assertNotNull(ChangeStatusMapping.icon(change(code)))
         }
     }

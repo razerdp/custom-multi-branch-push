@@ -208,6 +208,8 @@ class CommitChangeTreePanel(
         val total = "${summary.total} file${if (summary.total == 1) "" else "s"}"
         val categories = mutableListOf<String>()
         if (summary.added > 0) categories += colored("${summary.added} added", FileStatus.ADDED)
+        if (summary.renamed > 0) categories += colored("${summary.renamed} renamed", FileStatus.MODIFIED)
+        if (summary.copied > 0) categories += colored("${summary.copied} copied", FileStatus.MODIFIED)
         if (summary.modified > 0) categories += colored("${summary.modified} modified", FileStatus.MODIFIED)
         if (summary.deleted > 0) categories += colored("${summary.deleted} deleted", FileStatus.DELETED)
         val detail = if (categories.isEmpty()) "" else " · " + categories.joinToString(" / ")

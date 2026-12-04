@@ -15,16 +15,21 @@ data class ChangeTreeNode(
 data class ChangeSummary(
     val total: Int,
     val added: Int,
+    val renamed: Int,
+    val copied: Int,
     val modified: Int,
     val deleted: Int,
 ) {
-    /** E.g. "5 files · 2 added / 2 modified / 1 deleted"; zero categories are omitted. */
+    /** E.g. "5 files · 1 added / 1 renamed / 2 modified / 1 deleted"; zero categories are omitted. */
     fun summaryText(): String {
-        val parts = mutableListOf("$total file${if (total == 1) "" else "s"}")
-        if (added > 0) parts += "$added added"
-        if (modified > 0) parts += "$modified modified"
-        if (deleted > 0) parts += "$deleted deleted"
-        return parts.joinToString(" · ")
+        val categories = mutableListOf<String>()
+        if (added > 0) categories += "$added added"
+        if (renamed > 0) categories += "$renamed renamed"
+        if (copied > 0) categories += "$copied copied"
+        if (modified > 0) categories += "$modified modified"
+        if (deleted > 0) categories += "$deleted deleted"
+        val totalText = "$total file${if (total == 1) "" else "s"}"
+        return if (categories.isEmpty()) totalText else "$totalText · " + categories.joinToString(" / ")
     }
 }
 
@@ -44,16 +49,20 @@ object CommitFileTreeBuilder {
         files.forEach { root.add(it) }
         val roots = root.buildChildren()
         var added = 0
+        var renamed = 0
+        var copied = 0
         var deleted = 0
         var modified = 0
         files.forEach {
             when (ChangeStatus.category(it.status)) {
                 ChangeCategory.ADDED -> added++
+                ChangeCategory.RENAMED -> renamed++
+                ChangeCategory.COPIED -> copied++
                 ChangeCategory.DELETED -> deleted++
                 ChangeCategory.MODIFIED -> modified++
             }
         }
-        return ChangeTree(roots, ChangeSummary(files.size, added, modified, deleted))
+        return ChangeTree(roots, ChangeSummary(files.size, added, renamed, copied, modified, deleted))
     }
 
     private class DirBuilder(val name: String, val path: String) {
