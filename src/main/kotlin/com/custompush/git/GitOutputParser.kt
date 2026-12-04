@@ -25,10 +25,54 @@ object GitOutputParser {
         )
     }
 
-    fun parseNameStatus(stdout: String): List<CommitFileChange> = stdout.lineSequence()
-        .mapNotNull { parseFileLine(it) }
-        .distinct()
-        .toList()
+    /**
+     * Parses `git diff-tree --name-status` output.
+     *
+     * Production commands pass `-z`, which emits NUL-separated records and keeps
+     * non-ASCII or whitespace paths unquoted; the line form is still accepted for
+     * compatibility with callers and tests that do not use `-z`.
+     */
+    fun parseNameStatus(stdout: String): List<CommitFileChange> =
+        if (stdout.indexOf('\u0000') >= 0) {
+            parseNameStatusZ(stdout)
+        } else {
+            stdout.lineSequence().mapNotNull { parseFileLine(it) }.distinct().toList()
+        }
+
+    private fun parseNameStatusZ(stdout: String): List<CommitFileChange> {
+        val tokens = stdout.split('\u0000')
+        val files = mutableListOf<CommitFileChange>()
+        var index = 0
+        while (index < tokens.size) {
+            val statusToken = tokens[index]
+            if (statusToken.isEmpty()) {
+                index++
+                continue
+            }
+            val status = statusToken[0]
+            if (status != 'A' && status != 'M' && status != 'D' && status != 'T' &&
+                status != 'R' && status != 'C' && status != 'U' && status != 'X'
+            ) {
+                index++
+                continue
+            }
+            if (status == 'R' || status == 'C') {
+                val oldPath = tokens.getOrNull(index + 1) ?: break
+                val newPath = tokens.getOrNull(index + 2) ?: break
+                if (newPath.isNotEmpty()) {
+                    files += CommitFileChange(path = newPath, oldPath = oldPath, status = status)
+                }
+                index += 3
+            } else {
+                val path = tokens.getOrNull(index + 1) ?: break
+                if (path.isNotEmpty()) {
+                    files += CommitFileChange(path = path, oldPath = null, status = status)
+                }
+                index += 2
+            }
+        }
+        return files.distinct()
+    }
 
     private fun parseFileLine(line: String): CommitFileChange? {
         val trimmed = line.trimEnd('\r')

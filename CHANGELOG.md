@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.0.3] - 2026-12-04
+
+### Changed
+
+- Replaced the embedded diff preview with a changed-files tree for the focused
+  commit. Directories show cumulative file counts; file nodes use native
+  IntelliJ VCS status colours/icons.
+- Added a summary line with total files and added/modified/deleted counts.
+- Added a right-side toolbar: Show Diff, Expand All, Collapse All.
+- Double-click a file, press Ctrl+D, or use Show Diff to open the native IntelliJ
+  diff viewer. No diff content is loaded automatically when selecting a commit.
+- File lists are loaded asynchronously with a modality-safe callback, cached by
+  commit hash, and guarded by generation tokens so stale results cannot replace a
+  newer selection.
+- Multi-row commit selection now follows the focused (lead) row for the right panel.
+
+### Fixed
+
+- The changed-files list is read with `git diff-tree --root --name-status -r -M -C`,
+  including root commits and rename/copy detection.
+
+### Preserved
+
+- Per-commit target branches, multi-branch pushes, push options, tags, hooks,
+  force-with-lease, settings persistence and migration, refresh and HEAD-change
+  handling.
+
 ## [1.0.2] - 2026-12-04
 
 First public release on the JetBrains Marketplace.

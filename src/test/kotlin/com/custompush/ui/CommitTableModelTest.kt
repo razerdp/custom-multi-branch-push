@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import javax.swing.JTable
+import javax.swing.ListSelectionModel
 
 class CommitTableModelTest {
 
@@ -83,6 +85,22 @@ class CommitTableModelTest {
         )
         assertTrue("refresh must not silently select new commits", empty.selectedHashes().isEmpty())
         assertTrue(later.missingSelected.isEmpty())
+    }
+
+    @Test
+    fun leadSelectionIndexSelectsTheFocusedRow() {
+        val model = CommitTableModel(
+            listOf(commit("a"), commit("b"), commit("c")),
+            defaultTarget = "master",
+            remoteName = "origin",
+        )
+        val table = JTable(model)
+        table.selectionModel.selectionMode = ListSelectionModel.MULTIPLE_INTERVAL_SELECTION
+        table.setRowSelectionInterval(0, 2)
+        table.selectionModel.leadSelectionIndex = 2
+
+        val lead = table.selectionModel.leadSelectionIndex
+        assertEquals("c", model.commitAt(table.convertRowIndexToModel(lead))?.hash)
     }
 
     private fun commit(hash: String): CommitInfo = CommitInfo(

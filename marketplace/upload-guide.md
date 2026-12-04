@@ -1,4 +1,4 @@
-# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.0.2
+# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.0.3
 
 This guide is for the first public release. **Do not publish or upload until the
 owner has reviewed the signed ZIP and the listing text.** No secrets belong in this
@@ -36,7 +36,7 @@ Notes:
 | --- | --- |
 | Plugin ID | `com.custompush.multibranch` |
 | Name | Custom Multi-Branch Push |
-| Version | 1.0.2 |
+| Version | 1.0.3 |
 | License | MIT |
 | Vendor | `razerdp` |
 | Supported IDEs | 2025.2 (252) through 2026.3 (263.*) |
@@ -52,7 +52,7 @@ publication.
 - **Tagline / short description:** Push selected commits to different remote
   branches in one Git push flow.
 - **Description:** use `marketplace/description.html`.
-- **Change notes for 1.0.2:** use `marketplace/change-notes.html`.
+- **Change notes for 1.0.3:** use `marketplace/change-notes.html`.
 - **Category:** Version Control.
 - **Tags:** git, push, branches, merge request, gitlab, vcs.
 - **License:** MIT.
@@ -78,26 +78,38 @@ not use JetBrains product artwork.
 
 Upload the 1280×800 PNGs in this order:
 
-1. `marketplace/screenshots/01-main-diff.png` — main dialog with a commit selected,
-   file list and diff.
+1. `marketplace/screenshots/01-main-tree.png` — main dialog with a commit selected and
+   the changed-files tree.
 2. `marketplace/screenshots/02-options.png` — push options including
    `Target hotfix` and `Target formal`.
 3. `marketplace/screenshots/03-settings.png` — **Settings | Tools | Custom Push**.
+4. `marketplace/screenshots/04-native-diff.png` — native diff opened from the file
+   tree (optional; include only if captured).
 
 The screenshots were generated from a temporary demo repository with fictional
 commits and demo authors. They contain no real repository path, real commit hash,
 company identity or business content. They were captured programmatically: the
-dialog images with Win32 `PrintWindow`, the settings page as an offscreen render of
-the actual `CustomPushConfigurable`; no mouse or keyboard automation was used.
+dialog/tree images with Win32 `PrintWindow` or an offscreen render of the actual UI,
+the settings page as an offscreen render of the actual `CustomPushConfigurable`; no
+mouse or keyboard automation was used.
+
+## Release status
+
+**1.0.2 is currently under JetBrains review.** Do not replace or update that
+submission while it is in review. Prepare 1.0.3 locally, but upload it only after
+the 1.0.2 review is complete and the owner explicitly approves the next release.
+The 1.0.2 signed and unsigned ZIPs are preserved locally and must not be deleted.
 
 ## First upload (manual)
 
-The first version must be uploaded manually:
+The first version (1.0.2) was submitted manually. For the subsequent 1.0.3
+release, use the Marketplace console or the Gradle task below after 1.0.2 is
+approved:
 
 1. Sign in at <https://plugins.jetbrains.com/> with the vendor account.
 2. Open **Upload plugin** in the vendor console.
 3. Upload the **signed** ZIP:
-   `build/distributions/custom-multi-branch-push-1.0.2-signed.zip`
+   `build/distributions/custom-multi-branch-push-1.0.3-signed.zip`
 4. Paste the listing content and change notes from this directory.
 5. Add the screenshots and verify the icons render in both light and dark themes.
 6. Select **free** / **non-trader**, MIT license, public source and issue links.

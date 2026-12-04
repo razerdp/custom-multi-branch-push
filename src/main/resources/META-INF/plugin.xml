@@ -6,8 +6,9 @@
     <description><![CDATA[
     <p>A Git push dialog for PyCharm and IntelliJ IDEA that lists unpushed commits,
     lets you select individual commits and assign each commit (or group) to a
-    different remote branch, previews the selected commit in the IDE diff viewer,
-    and supports GitLab-style push options stored in IDE settings.</p>
+    different remote branch, browses the changed files of each commit in a status
+    tree, opens the native diff by double-click or Ctrl+D, and supports GitLab-style
+    push options stored in IDE settings.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

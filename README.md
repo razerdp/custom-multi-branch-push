@@ -2,14 +2,14 @@
 
 A PyCharm / IntelliJ IDEA plugin that makes Git pushes commit-aware: choose which
 local commits to push, assign each commit (or group) to a different remote branch,
-review the commit diff, and push everything in one flow.
+browse the changed files of each commit, and push everything in one flow.
 
 The plugin is designed for teams that keep several tickets on one local branch but
 need each ticket to land on its own remote branch, so a merge request does not pull
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.0.2**
+- Version: **1.0.3**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -20,9 +20,13 @@ in commits from other tickets.
 
 ## Screenshots
 
-### Commit list, file list and diff
+### Commit list and changed-files tree
 
-![Main dialog with commits and diff](docs/screenshots/01-main-diff.png)
+![Main dialog with the changed-files tree](docs/screenshots/01-main-tree.png)
+
+### Native diff opened from the tree
+
+![Native diff viewer opened from a changed file](docs/screenshots/04-native-diff.png)
 
 ### Push options
 
@@ -41,8 +45,11 @@ in commits from other tickets.
 - Group selected commits by target branch and run one `git push` per branch with a
   full-OID refspec (`<sha>:refs/heads/<branch>`).
 - Push different commit groups to different remote branches in one operation.
-- File list and text diff for the selected commit inside the dialog, reusing the
-  IDE diff viewer.
+- Changed-files tree for the focused commit: directories show cumulative file counts,
+  files use native IntelliJ VCS status colours/icons (added/modified/deleted).
+- Double-click a file, press **Ctrl+D**, or use **Show Diff** to open the native
+  IntelliJ diff viewer; no diff is computed automatically when selecting a commit.
+- Summary line with total files and added/modified/deleted counts.
 - GitLab-style push options (`-o merge_request.*`, `-o ci.skip`, etc.), plus tags,
   Git hooks and force-with-lease.
 - Option presets and defaults are stored in IDE settings
@@ -63,7 +70,7 @@ in commits from other tickets.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.0.2.zip` from the release.
+1. Download `custom-multi-branch-push-1.0.3.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -74,7 +81,7 @@ JetBrains Marketplace.
 
 1. Open **VCS | Git | Custom Push...**.
 2. The dialog lists unpushed commits. All commits are selected by default.
-3. Tick the commits to push. Click a row to load its file list and diff.
+3. Tick the commits to push. Click a row to load its changed-files tree.
 4. Set the target branch for each row, or select multiple rows and use
    **Set target for selected...**. **Use default target** resets to the upstream
    branch name.
@@ -94,7 +101,7 @@ JetBrains Marketplace.
 ### HEAD changes while the dialog is open
 
 If HEAD moves after the dialog opens, pressing PUSH does not push the stale plan.
-The plugin refreshes the commit list and diff, keeps selections/targets by commit
+The plugin refreshes the commit list and changed-files tree, keeps selections/targets by commit
 hash, leaves new commits unchecked, and asks you to review and press PUSH again.
 Commits that no longer exist are reported inline and removed from the plan.
 
@@ -166,7 +173,7 @@ commits, use a rebase/cherry-pick workflow; the plugin does not rewrite history.
 - Push options in **Other options** are validated to prevent `--all`, `--mirror`,
   `--delete`, `--prune`, `--force` and `--force-with-lease` from bypassing the
   per-commit refspec selection. Use the dedicated checkboxes for force pushes.
-- Merge commits usually have no file list in the diff pane.
+- Merge commits usually have no changed-file list.
 - WSL and remote Git interpreters are supported through the IDE Git executable
   abstraction, but have not been tested as extensively as local Git on Windows.
 
@@ -182,7 +189,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.0.2.zip
+build/distributions/custom-multi-branch-push-1.0.3.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -206,7 +213,7 @@ Run the complete suite with:
 gradlew.bat test
 ```
 
-The suite contains 58 unit/integration tests. It covers commit grouping, refspec
+The suite contains 72 unit/integration tests. It covers commit grouping, refspec
 and push-argument generation, branch-name validation, settings serialization and
 migration, branch filtering, refresh/selection preservation, and a real
 `git push` against a temporary bare repository. Read-only Git commands are also
@@ -234,7 +241,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.0.2
+- 版本：1.0.3
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -245,7 +252,8 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 - 逐提交指定目标分支；也可多选后批量设置。
 - 按目标分支分组，每个分支一次 `git push`，refspec 为
   `<完整提交SHA>:refs/heads/<目标分支>`。
-- 右侧显示提交的文件列表和 IDE 内置 diff。
+- 右侧显示当前焦点提交的变更文件树（目录累计文件数、原生 VCS 状态颜色/图标）。
+- 双击文件、Ctrl+D 或 Show Diff 打开原生 IntelliJ diff；选中提交时不再自动计算 diff。
 - 支持 `Push tags`、`Run Git hooks`、`Force with lease`。
 - 支持 GitLab push options（`merge_request.create`、`merge_request.target=hotfix`
   等），预设和默认值保存在 IDE 设置的 `custom-push.xml`，不写项目本地文件。
@@ -266,14 +274,14 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.0.2.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.0.3.zip`。
 
 ### 已知限制
 
 - 一次只操作一个仓库、当前检出的分支和当前分支跟踪的远端。
 - 不自动 fetch；`Force with lease` 可能需要先更新远端跟踪引用。
 - 多分支推送按顺序执行，非原子；成功分支不回滚，失败/跳过会逐条报告。
-- 二进制或超过 2 MB 的文件不显示 diff；非 UTF-8 文件可能显示乱码。
+- 二进制或超过 2 MB 的文件不显示文本 diff；非 UTF-8 文件可能显示乱码。
 - Git 不能只推送中间某个提交而跳过祖先；插件会警告，不会自动改写历史。
 - push options 会应用到本次操作的所有目标分支。
 - 不自动提交、不自动推送、不修改全局 Git 配置。

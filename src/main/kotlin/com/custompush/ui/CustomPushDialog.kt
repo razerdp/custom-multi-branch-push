@@ -69,7 +69,7 @@ class CustomPushDialog(
         initialSnapshot.defaultRemote,
     )
     private val table = JBTable(tableModel)
-    private val diffPanel by lazy { CommitDiffPanel(project, disposable, repository, gateway) }
+    private val changeTreePanel by lazy { CommitChangeTreePanel(project, repository, gateway) }
     private val summaryLabel = JBLabel("")
     private val statusLabel = JBLabel("")
     private lateinit var headerLabel: JBLabel
@@ -114,7 +114,7 @@ class CustomPushDialog(
         if (snapshot.commits.isNotEmpty()) {
             table.setRowSelectionInterval(0, 0)
         } else {
-            diffPanel.setCommit(null)
+            changeTreePanel.setCommit(null)
         }
     }
 
@@ -214,7 +214,7 @@ class CustomPushDialog(
         table.setShowGrid(false)
         table.rowHeight = 24
         table.fillsViewportHeight = true
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION)
+        table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION)
         table.autoResizeMode = JTable.AUTO_RESIZE_ALL_COLUMNS
         updateEmptyText()
         table.columnModel.getColumn(1).preferredWidth = 70
@@ -245,7 +245,9 @@ class CustomPushDialog(
                 when (modelColumn) {
                     0 -> {
                         tableModel.toggleSelected(modelRow)
-                        table.setRowSelectionInterval(viewRow, viewRow)
+                        if (!table.isRowSelected(viewRow)) {
+                            table.addRowSelectionInterval(viewRow, viewRow)
+                        }
                     }
                     5 -> if (!table.isEditing) table.editCellAt(viewRow, viewColumn)
                 }
@@ -287,7 +289,7 @@ class CustomPushDialog(
     private fun createBody(): JComponent {
         val splitter = JBSplitter(false, 0.62f)
         splitter.firstComponent = createTablePanel()
-        splitter.secondComponent = diffPanel.component
+        splitter.secondComponent = changeTreePanel.component
         return splitter
     }
 
@@ -414,14 +416,11 @@ class CustomPushDialog(
         table.selectedRows.map { table.convertRowIndexToModel(it) }
 
     private fun onCommitSelected() {
-        val viewRow = table.selectedRow
-        val commit = if (viewRow >= 0) {
-            tableModel.commitAt(table.convertRowIndexToModel(viewRow))
-                ?: snapshot.commits.getOrNull(table.convertRowIndexToModel(viewRow))
-        } else {
-            null
-        }
-        diffPanel.setCommit(commit)
+        // When several rows are selected, the right panel follows the lead
+        // (focused) row rather than an arbitrary selected row.
+        val viewRow = table.selectionModel.leadSelectionIndex
+        val commit = if (viewRow >= 0) tableModel.commitAt(table.convertRowIndexToModel(viewRow)) else null
+        changeTreePanel.setCommit(commit)
     }
 
     /**
@@ -435,7 +434,7 @@ class CustomPushDialog(
         refreshing = true
         val previousSelected = tableModel.selectedHashes()
         val previousTargets = tableModel.targetByHash()
-        val selectedViewRow = table.selectedRow
+        val selectedViewRow = table.selectionModel.leadSelectionIndex
         val previousCurrentHash = if (selectedViewRow >= 0) {
             tableModel.commitAt(table.convertRowIndexToModel(selectedViewRow))?.hash
         } else {
@@ -485,9 +484,10 @@ class CustomPushDialog(
         val index = if (keepHash == null) -1 else tableModel.rows.indexOfFirst { it.commit.hash == keepHash }
         if (index >= 0) {
             table.setRowSelectionInterval(index, index)
+            changeTreePanel.setCommit(tableModel.commitAt(index))
         } else {
             table.clearSelection()
-            diffPanel.setCommit(null)
+            changeTreePanel.setCommit(null)
         }
 
         when {

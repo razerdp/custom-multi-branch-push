@@ -156,15 +156,18 @@ class GitGateway(private val project: Project) {
         val result = runRequired(
             repository,
             listOf(
-                "show",
-                "--no-color",
+                "diff-tree",
+                "--root",
+                "--no-commit-id",
                 "--name-status",
-                "--format=",
-                "--find-renames",
+                "-r",
+                "-M",
+                "-C",
+                "-z",
                 commit.hash,
             ),
             GitCli.LIST_TIMEOUT_MS,
-            "git show --name-status ${commit.shortHash}",
+            "git diff-tree --name-status ${commit.shortHash}",
         )
         val files = GitOutputParser.parseNameStatus(result.stdout)
         val message = if (files.isEmpty()) {

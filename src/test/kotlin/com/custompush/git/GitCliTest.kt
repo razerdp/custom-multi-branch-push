@@ -78,6 +78,21 @@ class GitCliTest {
     }
 
     @Test
+    fun diffTreeHandlesRootCommitAndNamesStatus() {
+        val cli = GitCli(null, "git")
+        val root = cli.run(tempDir, listOf("rev-list", "--max-parents=0", "HEAD"), 10_000)
+            .stdout.trim()
+        val result = cli.run(
+            tempDir,
+            listOf("diff-tree", "--root", "--no-commit-id", "--name-status", "-r", "-M", "-C", "-z", root),
+            10_000,
+        )
+        assertEquals(0, result.exitCode)
+        val files = GitOutputParser.parseNameStatus(result.stdout)
+        assertTrue(files.any { it.path == "hello.txt" && it.status == 'A' })
+    }
+
+    @Test
     fun readsRevParseAndFileContent() {
         val cli = GitCli(null, "git")
         val head = cli.run(tempDir, listOf("rev-parse", "HEAD"), 10_000)

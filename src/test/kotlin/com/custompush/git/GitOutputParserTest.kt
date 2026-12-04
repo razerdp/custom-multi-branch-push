@@ -46,6 +46,41 @@ class GitOutputParserTest {
     }
 
     @Test
+    fun preservesSpacesAndChineseCharactersInPaths() {
+        val stdout = "A" + '\t' + "docs/中文 文件.txt" + '\n' +
+            "M" + '\t' + "src/main/with space.kt" + '\n'
+        val files = GitOutputParser.parseNameStatus(stdout)
+        assertEquals("docs/中文 文件.txt", files[0].path)
+        assertEquals("src/main/with space.kt", files[1].path)
+    }
+
+    @Test
+    fun parsesNulSeparatedRecordsWithRenameAndUnicodePaths() {
+        val nul = 0.toChar()
+        val stdout = "A" + nul + "docs/中文 文件.txt" + nul +
+            "M" + nul + "src/main/with space.kt" + nul +
+            "R100" + nul + "old/path.py" + nul + "new/path.py" + nul +
+            "C075" + nul + "copy/from.py" + nul + "copy/to.py" + nul
+        val files = GitOutputParser.parseNameStatus(stdout)
+        assertEquals(4, files.size)
+        assertEquals("docs/中文 文件.txt", files[0].path)
+        assertEquals("src/main/with space.kt", files[1].path)
+        assertEquals("old/path.py", files[2].oldPath)
+        assertEquals("new/path.py", files[2].path)
+        assertEquals('R', files[2].status)
+        assertEquals("copy/to.py", files[3].path)
+        assertEquals('C', files[3].status)
+    }
+
+    @Test
+    fun nulSeparatedPathsMayContainTabsAndNewlines() {
+        val weirdPath = "weird" + 9.toChar() + "name" + 10.toChar() + ".txt"
+        val stdout = "A" + 0.toChar() + weirdPath + 0.toChar()
+        val files = GitOutputParser.parseNameStatus(stdout)
+        assertEquals(weirdPath, files.single().path)
+    }
+
+    @Test
     fun ignoresBlankAndUnknownLines() {
         val stdout = "\n" + "X\ttypechange.py\n" + "garbage\n"
         val files = GitOutputParser.parseNameStatus(stdout)

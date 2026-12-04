@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.0.2"
+version = "1.0.3"
 
 repositories {
     mavenCentral()
@@ -40,17 +40,20 @@ intellijPlatform {
         description = """
             <p>A Git push dialog for PyCharm and IntelliJ IDEA that lists unpushed commits,
             lets you select individual commits and assign each commit (or group) to a
-            different remote branch, previews the selected commit in the IDE diff viewer,
-            and supports GitLab-style push options stored in IDE settings.</p>
+            different remote branch, browses the changed files of each commit in a status
+            tree, opens the native diff by double-click or Ctrl+D, and supports GitLab-style
+            push options stored in IDE settings.</p>
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.0.2 — first public release</b></p>
+            <p><b>1.0.3 — changed-files tree</b></p>
             <ul>
-              <li>Per-commit target branches and multiple branch pushes in one operation.</li>
-              <li>Commit file list and text diff in the IDE diff viewer.</li>
-              <li>GitLab push options, tags, hooks and force-with-lease.</li>
-              <li>Settings-backed option presets, branch filtering, refresh and HEAD-change handling.</li>
+              <li>The right side now shows a directory tree of changed files, not an embedded diff.</li>
+              <li>Directories show cumulative file counts; files use native VCS status colours and icons.</li>
+              <li>Double-click a file, press Ctrl+D, or use Show Diff to open the native diff viewer.</li>
+              <li>Files are loaded asynchronously, cached per commit, and stale results are discarded.</li>
+              <li>Multi-row commit selection follows the focused row.</li>
+              <li>Per-commit target branches, multi-branch pushes, push options, settings, refresh and HEAD-change handling remain.</li>
             </ul>
         """.trimIndent()
 
