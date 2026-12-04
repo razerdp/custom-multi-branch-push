@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project uses semantic versioning.
+
+## [1.0.2] - 2026-12-04
+
+First public release on the JetBrains Marketplace.
+
+### Added
+
+- Per-commit target branch selection: tick commits and assign each commit (or a
+  bulk selection) to a different remote branch.
+- Push multiple commit groups to multiple branches in one operation.
+- Commit file list and text diff inside the push dialog, using the IDE diff viewer.
+- GitLab-style push options (`-o merge_request.*`, `-o ci.skip`, and free-form
+  options) stored in IDE settings.
+- Settings page under **Settings | Tools | Custom Push** with editable option
+  presets, tag/hook defaults, and continue-on-error behavior.
+- Branch filter in the target-branch editor, including local and remote branches
+  such as `formal` and `hotfix`.
+- `Target hotfix` and `Target formal` option presets.
+- `Refresh` button and automatic refresh when HEAD changes; selections and target
+  branches are preserved by commit hash.
+- Migration of existing 1.0.x settings that do not contain the new presets or the
+  settings version field.
+- Original light/dark plugin icons.
+
+### Fixed
+
+- The diff panel could remain on “Loading changes…” inside the modal dialog.
+  Background completion callbacks now use `ModalityState.any()`.
+- Read-only Git commands no longer depend on Git4Idea’s authentication/built-in
+  server preparation; they run as a direct Git process with a hard timeout.
+- The snapshot HEAD is read live instead of from a possibly stale repository cache,
+  preventing false “HEAD has changed” errors.
+- The push-options section is aligned with `GridBagLayout` and no longer overlaps
+  at different dialog sizes.
+- The target-branch column is wide enough for common branch names.
+
+## [1.0.1] - 2026-12-04
+
+### Added
+
+- Refresh support and HEAD-change recovery.
+- Branch filtering and the `formal` / `hotfix` presets.
+- Settings migration for existing installations.
+- Improved option layout and target-column width.
+
+### Fixed
+
+- Diff loading in the modal dialog.
+- Stale HEAD detection.
+- Removed use of `GitCommandResult.cancelled()`, which is absent in 2026.3.
+
+## [1.0.0] - 2026-12-03
+
+### Added
+
+- Initial implementation: unpushed commit list, per-commit target branches,
+  multi-branch sequential push, diff preview, push options, and settings.

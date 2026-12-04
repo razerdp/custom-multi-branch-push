@@ -1,0 +1,162 @@
+# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.0.2
+
+This guide is for the first public release. **Do not publish or upload until the
+owner has reviewed the signed ZIP and the listing text.** No secrets belong in this
+repository.
+
+## Vendor profile
+
+Use these values on <https://plugins.jetbrains.com/author/me>:
+
+| Field | Value |
+| --- | --- |
+| Vendor name / display name | `razerdp` |
+| Vendor ID | `razerdp` |
+| Public email | `razerdp123@gmail.com` |
+| Website | <https://github.com/razerdp> |
+| License | MIT |
+| Source code | <https://github.com/razerdp/custom-multi-branch-push> |
+| Issue tracker | <https://github.com/razerdp/custom-multi-branch-push/issues> |
+| License text | <https://github.com/razerdp/custom-multi-branch-push/blob/main/LICENSE> |
+
+Notes:
+
+- The **Vendor ID is permanent** after it is created/claimed. Verify `razerdp`
+  before submitting the first plugin.
+- The vendor profile must be linked to the JetBrains Account that will own the
+  plugin. Do not create a second vendor for later releases.
+- Accept the JetBrains **Developer Agreement** in the vendor profile.
+- This plugin is **free** and **not a trader**: no price, no paid support plan.
+- MIT license and the public source repository are already in place.
+- Public email only: never use a work email or workplace identity here.
+
+## Plugin identity
+
+| Field | Value |
+| --- | --- |
+| Plugin ID | `com.custompush.multibranch` |
+| Name | Custom Multi-Branch Push |
+| Version | 1.0.2 |
+| License | MIT |
+| Vendor | `razerdp` |
+| Supported IDEs | 2025.2 (252) through 2026.3 (263.*) |
+| Marketplace numeric ID | `[MARKETPLACE_PLUGIN_ID]` (assigned after the first upload) |
+| Marketplace URL | `[MARKETPLACE_URL]` (available after approval) |
+
+The plugin ID and vendor ID are permanent. Do not change them after the first
+publication.
+
+## Listing content
+
+- **Name:** Custom Multi-Branch Push
+- **Tagline / short description:** Push selected commits to different remote
+  branches in one Git push flow.
+- **Description:** use `marketplace/description.html`.
+- **Change notes for 1.0.2:** use `marketplace/change-notes.html`.
+- **Category:** Version Control.
+- **Tags:** git, push, branches, merge request, gitlab, vcs.
+- **License:** MIT.
+- **Source code / issue tracker:** links above.
+- **Free / non-trader:** selected; no pricing.
+
+## Icons
+
+The plugin ZIP contains the 40×40 SVG icons:
+
+- `src/main/resources/META-INF/pluginIcon.svg` (light)
+- `src/main/resources/META-INF/pluginIcon_dark.svg` (dark)
+
+Preview PNGs for review:
+
+- `marketplace/icon/pluginIcon-light.png`
+- `marketplace/icon/pluginIcon-dark.png`
+
+The icons are original: a branch line, two commit nodes and a check mark. They do
+not use JetBrains product artwork.
+
+## Screenshots
+
+Upload the 1280×800 PNGs in this order:
+
+1. `marketplace/screenshots/01-main-diff.png` — main dialog with a commit selected,
+   file list and diff.
+2. `marketplace/screenshots/02-options.png` — push options including
+   `Target hotfix` and `Target formal`.
+3. `marketplace/screenshots/03-settings.png` — **Settings | Tools | Custom Push**.
+
+The screenshots were generated from a temporary demo repository with fictional
+commits and demo authors. They contain no real repository path, real commit hash,
+company identity or business content. They were captured programmatically: the
+dialog images with Win32 `PrintWindow`, the settings page as an offscreen render of
+the actual `CustomPushConfigurable`; no mouse or keyboard automation was used.
+
+## First upload (manual)
+
+The first version must be uploaded manually:
+
+1. Sign in at <https://plugins.jetbrains.com/> with the vendor account.
+2. Open **Upload plugin** in the vendor console.
+3. Upload the **signed** ZIP:
+   `build/distributions/custom-multi-branch-push-1.0.2-signed.zip`
+4. Paste the listing content and change notes from this directory.
+5. Add the screenshots and verify the icons render in both light and dark themes.
+6. Select **free** / **non-trader**, MIT license, public source and issue links.
+7. Submit for review.
+
+JetBrains' first review normally takes about **3–4 business days**. Do not upload a
+new build while the first one is in review unless requested by the review team.
+
+## Later releases (Gradle publish)
+
+After the first publication, configure a Marketplace token locally (never commit
+it) and use the Gradle task:
+
+```bat
+set PUBLISH_TOKEN=***
+gradlew.bat publishPlugin
+```
+
+The token is generated in the JetBrains Account / Marketplace vendor console and
+must be stored outside the repository. Keep using the same plugin ID and vendor ID.
+
+## Signing
+
+The signed ZIP must be produced locally with a private key and certificate stored
+outside the repository:
+
+```bat
+set CUSTOM_PUSH_SIGNING_DIR=C:\Users\<user>\.config\custompush-signing
+set CUSTOM_PUSH_SIGNING_PASSWORD=***
+gradlew.bat signPlugin
+```
+
+Expected files in the signing directory:
+
+- `private.pem` — PEM private key (never commit)
+- `cert.pem` — X.509 certificate chain (never commit)
+
+The repository `.gitignore` excludes `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`,
+`*.keystore`, `signing/`, `custom-push.xml` and local environment files.
+
+## Pre-upload checklist
+
+- [ ] `gradlew.bat clean test build buildPlugin` passes.
+- [ ] `gradlew.bat signPlugin` produces the signed ZIP.
+- [ ] Plugin Verifier reports Compatible for 2025.2 (252) and 2026.3 (263.*).
+- [ ] `com.custompush.multibranch` and vendor `razerdp` are unchanged.
+- [ ] No work email, real repository path, real commit hash or internal business
+      content in the repository, README, marketplace text or screenshots.
+- [ ] No API key, token, password, private key or certificate is tracked.
+- [ ] README links point to <https://github.com/razerdp/custom-multi-branch-push>.
+- [ ] Icons and three 1280×800 screenshots look correct in both themes.
+- [ ] Owner explicitly approves the first upload.
+
+## Remaining placeholders
+
+Only values that require the first JetBrains upload:
+
+- `[MARKETPLACE_PLUGIN_ID]` — numeric plugin ID assigned by the Marketplace.
+- `[MARKETPLACE_URL]` — public listing URL after approval.
+
+Everything else (vendor, email, website, source, issues, license, version, icon,
+screenshots) is filled in.

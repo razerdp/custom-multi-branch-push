@@ -1,0 +1,107 @@
+<h1>Custom Multi-Branch Push</h1>
+
+<p><b>Push the right commits to the right branches.</b></p>
+
+<p>Custom Multi-Branch Push is a free, open-source Git push dialog for PyCharm and
+IntelliJ IDEA. It lists your unpushed commits, lets you tick individual commits,
+and assigns each commit — or a group of commits — to its own remote branch. Review
+the commit diff, choose GitLab-style push options, and push all groups in one
+operation.</p>
+
+<h2>Why this plugin?</h2>
+
+<p>When several tickets are developed on one local branch, a normal push sends all
+of them to the same remote branch. The resulting merge request can contain commits
+from other tickets. This plugin makes the commit-to-branch mapping explicit before
+anything is pushed.</p>
+
+<h2>Features</h2>
+
+<ul>
+  <li><b>Per-commit target branches</b> — tick commits and choose a remote branch
+      for each one, or apply one target to a multi-row selection.</li>
+  <li><b>Multiple branches in one operation</b> — selected commits are grouped by
+      target branch and pushed sequentially with full-SHA refspecs
+      (<code>&lt;sha&gt;:refs/heads/&lt;branch&gt;</code>).</li>
+  <li><b>Built-in diff</b> — the selected commit's changed files and text diff are
+      shown in the IDE diff viewer.</li>
+  <li><b>GitLab push options</b> — presets such as
+      <code>merge_request.create</code>, <code>merge_request.target=hotfix</code>,
+      <code>merge_request.target=formal</code>, <code>ci.skip</code>, plus free-form
+      options.</li>
+  <li><b>Tags, hooks and force-with-lease</b> — pass tags, run Git hooks, or use
+      force-with-lease explicitly.</li>
+  <li><b>Settings-backed presets</b> — option presets and defaults live in IDE
+      settings (<code>Settings | Tools | Custom Push</code>), not in a project-local
+      file.</li>
+  <li><b>Branch filtering</b> — remote and local branches are merged; type
+      <code>formal</code>, <code>hotfix</code> or <code>feature/</code> to filter.</li>
+  <li><b>Refresh and HEAD-change handling</b> — refresh the list at any time; if
+      HEAD moved, the dialog refreshes and keeps selections by commit hash instead
+      of pushing an outdated plan.</li>
+  <li><b>Ancestor warning</b> — Git always sends a commit's ancestors. The plugin
+      lists any unselected commits that would be included and asks for confirmation.</li>
+</ul>
+
+<h2>Requirements</h2>
+
+<ul>
+  <li>PyCharm 2025.2+ or IntelliJ IDEA 2025.2+ (build 252 through 263.*).</li>
+  <li>Git4Idea enabled and a configured Git executable.</li>
+</ul>
+
+<h2>Usage</h2>
+
+<ol>
+  <li>Open <b>VCS | Git | Custom Push...</b>.</li>
+  <li>Tick the commits to push and review their diff.</li>
+  <li>Set the target branch for each commit or selected group.</li>
+  <li>Choose push options if needed and press <b>PUSH</b>.</li>
+  <li>Review the confirmation if Git will include ancestor commits; the result
+      notification/dialog reports every branch.</li>
+</ol>
+
+<h2>Privacy</h2>
+
+<p>The plugin performs local Git reads and the push you explicitly request. It does
+not send telemetry, does not store Git credentials, and does not modify global Git
+configuration.</p>
+
+<h2>Open source</h2>
+
+<p>Licensed under the MIT License. Source code, issues and documentation:</p>
+
+<p><a href="https://github.com/razerdp/custom-multi-branch-push">Source code</a> · <a href="https://github.com/razerdp/custom-multi-branch-push/issues">Issue tracker</a> ·
+<a href="https://github.com/razerdp/custom-multi-branch-push/blob/main/LICENSE">MIT License</a></p>
+
+<h2>中文说明</h2>
+
+<p><b>把正确的提交推到正确的分支。</b></p>
+
+<p>Custom Multi-Branch Push 是一个免费、开源的 PyCharm / IntelliJ IDEA Git 推送插件。
+它列出当前分支尚未推送的提交，允许逐个勾选，并为每个提交（或一组提交）指定不同的远端
+分支；在弹窗内查看提交 diff、选择 GitLab push options，然后一次操作把多组提交推到多个
+分支。</p>
+
+<p><b>主要功能：</b></p>
+
+<ul>
+  <li>逐提交指定目标分支，也支持多选批量设置。</li>
+  <li>按目标分支分组，一次操作推送多个分支，refspec 使用完整提交 SHA。</li>
+  <li>内嵌 IDE diff：文件列表 + 文本差异。</li>
+  <li>GitLab push options：<code>merge_request.create</code>、
+      <code>merge_request.target=hotfix</code>、
+      <code>merge_request.target=formal</code>、<code>ci.skip</code> 等。</li>
+  <li>Push tags、Run Git hooks、Force with lease。</li>
+  <li>选项预设保存在 IDE 设置（<code>Settings | Tools | Custom Push</code>），
+      不写项目本地文件。</li>
+  <li>目标分支下拉合并远端/本地分支，支持输入过滤。</li>
+  <li>Refresh 按钮；HEAD 变化时自动刷新并按 commit hash 保留已选和目标分支。</li>
+  <li>Git 祖先规则提示：会明确列出目标分支额外携带的未勾选提交，让用户确认。</li>
+</ul>
+
+<p><b>兼容：</b>PyCharm / IntelliJ IDEA 2025.2（build 252）到 2026.3（build 263.*）。</p>
+
+<p><b>许可证：</b>MIT。<a href="https://github.com/razerdp/custom-multi-branch-push">源码</a> ·
+<a href="https://github.com/razerdp/custom-multi-branch-push/issues">问题反馈</a> ·
+<a href="https://github.com/razerdp/custom-multi-branch-push/blob/main/LICENSE">许可证文本</a></p>

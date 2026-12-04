@@ -1,0 +1,46 @@
+# Gradle
+.gradle/
+build/
+out/
+
+# IntelliJ Platform / Kotlin
+.intellijPlatform/
+.kotlin/
+.idea/
+*.iml
+*.ipr
+*.iws
+.idea_modules/
+
+# Local logs and sandbox data
+*.log
+*.hprof
+*.tmp
+verification-*/
+build/reports/
+build/test-results/
+
+# Private reference material (native screenshots, user feedback, internal spec)
+docs/reference/
+docs/IMPLEMENTATION_SPEC.md
+docs/private/
+
+# Settings / signing credentials / local overrides (never commit)
+custom-push.xml
+local.properties
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+signing/
+*.snapshot
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.fleet/

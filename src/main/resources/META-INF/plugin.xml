@@ -1,0 +1,34 @@
+<idea-plugin>
+    <id>com.custompush.multibranch</id>
+    <name>Custom Multi-Branch Push</name>
+    <vendor url="https://github.com/razerdp">razerdp</vendor>
+
+    <description><![CDATA[
+    <p>A Git push dialog for PyCharm and IntelliJ IDEA that lists unpushed commits,
+    lets you select individual commits and assign each commit (or group) to a
+    different remote branch, previews the selected commit in the IDE diff viewer,
+    and supports GitLab-style push options stored in IDE settings.</p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.vcs</depends>
+    <depends>Git4Idea</depends>
+
+    <actions>
+        <action id="CustomPush.Action"
+                class="com.custompush.action.CustomPushAction"
+                text="Custom Push..."
+                description="Push selected commits to different remote branches">
+            <add-to-group group-id="Git.MainMenu" anchor="after" relative-to-action="Vcs.Push"/>
+        </action>
+    </actions>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <notificationGroup id="Custom Push" displayType="BALLOON" isLogByDefault="true"/>
+        <applicationService serviceImplementation="com.custompush.settings.CustomPushSettings"/>
+        <applicationConfigurable parentId="tools"
+                                 id="com.custompush.settings"
+                                 displayName="Custom Push"
+                                 instance="com.custompush.settings.CustomPushConfigurable"/>
+    </extensions>
+</idea-plugin>
