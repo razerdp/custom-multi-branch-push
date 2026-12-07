@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.2.1"
+version = "1.2.2"
 
 repositories {
     mavenCentral()
@@ -46,19 +46,18 @@ intellijPlatform {
             lets you select individual commits and assign each commit (or group) to a
             different remote branch, builds a clean branch from the base with only one
             ticket's commits, browses the changed files of each commit in a status tree,
-            opens the native diff by double-click or Ctrl+D, and supports GitLab-style
-            push options stored in IDE settings.</p>
+            opens the native diff by double-click or Ctrl+D, supports GitLab-style
+            push options stored in IDE settings, remembers the last used push options,
+            and warns when the merge request target differs from the current upstream.</p>
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.2.1 — clean branches for ticket MRs</b></p>
+            <p><b>1.2.2 — remembered push options and MR target reminder</b></p>
             <ul>
-              <li>Re-released as 1.2.1: main now contains the clean branch implementation and no StackedPushPlan/stacked-MR behavior. The v1.2.0 tag remains a historical stacked release.</li>
-              <li>Prepare clean branches: each ticket's selected commits are replayed from the base branch with three-way merges and committed with the original author and message, without checkout, worktree or history rewriting.</li>
-              <li>Preview every group with its base, target branch, clean SHA and commit count before pushing; conflict groups are reported with their paths and are never pushed.</li>
-              <li>Clean pushes are serial per ticket, target the base branch, request a merge request and squash, and keep the original branch and its commits untouched.</li>
-              <li>Clean mode accepts only push-option free-form arguments, refuses tags, rejects merge/root commits, and uses unique anchor refs per run.</li>
-              <li>Per-group push status and anchor-ref cleanup; a failed group does not roll back earlier pushes.</li>
+              <li>The dialog remembers the last confirmed push options (tags, Git hooks, force-with-lease, selected presets and Other options) and restores them the next time it opens. PUSH saves; CANCEL leaves the history untouched. <i>Settings | Tools | Custom Push</i> has a "Remember last used push options" toggle, on by default; without history the existing defaults and presets are used.</li>
+              <li>When the selected merge_request.target differs from the current branch's upstream, a friendly Continue/Cancel reminder explains the mismatch before pushing. It never blocks the push, is skipped when no target is selected, and offers "Don't ask again" (persisted). The reminder is localized in English and Chinese from the IDE locale.</li>
+              <li>Clean mode uses the same remembered options; its MR target stays the upstream base, so the target reminder is not shown there.</li>
+              <li>No stacked-MR behavior; the clean 1.2.1 implementation and all earlier releases are unchanged.</li>
             </ul>
         """.trimIndent()
 

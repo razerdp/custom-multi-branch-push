@@ -68,6 +68,10 @@ class CustomPushConfigurable : Configurable {
         private val tagsCheck = JBCheckBox("Push tags by default")
         private val hooksCheck = JBCheckBox("Run Git hooks by default")
         private val continueCheck = JBCheckBox("Continue pushing remaining branches after a failure")
+        private val rememberOptionsCheck = JBCheckBox("Remember last used push options")
+        private val warnTargetCheck = JBCheckBox(
+            "Warn when the merge request target differs from the current branch upstream",
+        )
         private val autoNamingCheck = JBCheckBox("Enable automatic branch naming")
         private val autoOnOpenCheck = JBCheckBox("Auto assign when the push dialog opens")
         private val groupPatternsArea = JBTextArea(5, 60)
@@ -129,6 +133,8 @@ class CustomPushConfigurable : Configurable {
                 .addComponent(tagsCheck)
                 .addComponent(hooksCheck)
                 .addComponent(continueCheck)
+                .addComponent(rememberOptionsCheck)
+                .addComponent(warnTargetCheck)
                 .addSeparator(JBUI.scale(12))
                 .addComponent(JBLabel("Auto branch naming"))
                 .addComponent(autoNamingCheck)
@@ -169,6 +175,8 @@ class CustomPushConfigurable : Configurable {
             tagsCheck.isSelected = state.pushTagsByDefault
             hooksCheck.isSelected = state.runGitHooksByDefault
             continueCheck.isSelected = state.continueOnError
+            rememberOptionsCheck.isSelected = state.rememberLastUsedOptions
+            warnTargetCheck.isSelected = !state.dontAskMrTargetMismatch
             autoNamingCheck.isSelected = state.autoBranchNamingEnabled
             autoOnOpenCheck.isSelected = state.autoAssignOnOpen
             groupPatternsArea.text = state.groupPatterns
@@ -178,21 +186,34 @@ class CustomPushConfigurable : Configurable {
             updateAutoControls()
         }
 
-        fun toState(): CustomPushSettings.State = CustomPushSettings.State().also { state ->
-            state.pushTagsByDefault = tagsCheck.isSelected
-            state.runGitHooksByDefault = hooksCheck.isSelected
-            state.continueOnError = continueCheck.isSelected
-            state.autoBranchNamingEnabled = autoNamingCheck.isSelected
-            state.autoAssignOnOpen = autoOnOpenCheck.isSelected
-            state.groupPatterns = groupPatternsArea.text
-            state.branchNameTemplate = branchTemplateField.text
-            state.defaultBranchName = defaultBranchField.text
-            state.noMatchBehavior = (noMatchCombo.selectedItem as? NoMatchBehavior ?: NoMatchBehavior.KEEP).name
-            state.lastOtherOptions = CustomPushSettings.getInstance().state.lastOtherOptions
-            // Keep the migration version: applying the settings page must not
-            // re-add presets the user intentionally removed.
-            state.settingsVersion = CustomPushSettings.getInstance().state.settingsVersion
-            state.presets = presetModel.toPresets()
+        fun toState(): CustomPushSettings.State {
+            val saved = CustomPushSettings.getInstance().state
+            return CustomPushSettings.State().also { state ->
+                state.pushTagsByDefault = tagsCheck.isSelected
+                state.runGitHooksByDefault = hooksCheck.isSelected
+                state.continueOnError = continueCheck.isSelected
+                state.rememberLastUsedOptions = rememberOptionsCheck.isSelected
+                state.dontAskMrTargetMismatch = !warnTargetCheck.isSelected
+                state.autoBranchNamingEnabled = autoNamingCheck.isSelected
+                state.autoAssignOnOpen = autoOnOpenCheck.isSelected
+                state.groupPatterns = groupPatternsArea.text
+                state.branchNameTemplate = branchTemplateField.text
+                state.defaultBranchName = defaultBranchField.text
+                state.noMatchBehavior = (noMatchCombo.selectedItem as? NoMatchBehavior ?: NoMatchBehavior.KEEP).name
+                // The settings page does not edit the remembered selection; keep
+                // it exactly as saved so Apply cannot erase the dialog history.
+                state.lastOtherOptions = saved.lastOtherOptions
+                state.lastUsedOptionsPresent = saved.lastUsedOptionsPresent
+                state.lastUsedPushTags = saved.lastUsedPushTags
+                state.lastUsedRunGitHooks = saved.lastUsedRunGitHooks
+                state.lastUsedForceWithLease = saved.lastUsedForceWithLease
+                state.lastUsedPushOptionValues = saved.lastUsedPushOptionValues.toMutableList()
+                state.lastUsedOtherOptions = saved.lastUsedOtherOptions
+                // Keep the migration version: applying the settings page must not
+                // re-add presets the user intentionally removed.
+                state.settingsVersion = saved.settingsVersion
+                state.presets = presetModel.toPresets()
+            }
         }
 
         private fun updateAutoControls() {

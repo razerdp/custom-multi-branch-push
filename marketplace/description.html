@@ -45,6 +45,16 @@ anything is pushed.</p>
       <code>merge_request.create</code>, <code>merge_request.target=hotfix</code>,
       <code>merge_request.target=formal</code>, <code>ci.skip</code>, plus free-form
       options.</li>
+  <li><b>Remembered push options</b> — PUSH saves tags, hooks, force-with-lease, the
+      selected presets and the free-form text; the next dialog restores them. CANCEL
+      does not overwrite the history. A settings toggle can disable remembering, and
+      no-history installs keep the existing defaults/presets.</li>
+  <li><b>MR target reminder</b> — if the selected <code>merge_request.target</code>
+      differs from the current upstream (for example <code>formal</code> vs
+      <code>origin/master</code>), a friendly Continue/Cancel dialog explains the
+      mismatch before pushing. It is advisory, skipped when no target is selected,
+      can be turned off with “Don't ask again”, and is localized in English and
+      Chinese from the IDE locale.</li>
   <li><b>Tags, hooks and force-with-lease</b> — pass tags, run Git hooks, or use
       force-with-lease explicitly.</li>
   <li><b>Settings-backed presets</b> — option presets and defaults live in IDE
@@ -68,7 +78,7 @@ anything is pushed.</p>
   <li>An upstream branch and a fetched remote-tracking base (for example
       <code>origin/master</code>) are required for clean branches.</li>
   <li>Clean branches currently require a local Git executable; WSL and remote
-      Git interpreters are not supported in 1.2.1.</li>
+      Git interpreters are not supported in 1.2.x.</li>
 </ul>
 
 <h2>Usage</h2>
@@ -126,6 +136,12 @@ configuration.</p>
   <li>GitLab push options：<code>merge_request.create</code>、
       <code>merge_request.target=hotfix</code>、
       <code>merge_request.target=formal</code>、<code>ci.skip</code> 等。</li>
+  <li>记住上次推送选项：PUSH 保存 tags、hooks、force-with-lease、勾选的预设与
+      Other options 文本，下次打开自动恢复；CANCEL 不覆盖历史。设置页可关闭记忆，
+      无历史时回退到现有默认值/预设。</li>
+  <li>MR 目标分支提醒：所选 <code>merge_request.target</code> 与当前 upstream 不一致
+      （例如 formal vs origin/master）时，推送前显示友好的继续/取消确认；只是提醒，
+      没有 target 时跳过，可勾选“不再询问”，中英文随 IDE 语言切换。</li>
   <li>Push tags、Run Git hooks、Force with lease。</li>
   <li>选项预设保存在 IDE 设置（<code>Settings | Tools | Custom Push</code>），
       不写项目本地文件。</li>
@@ -137,7 +153,7 @@ configuration.</p>
 <p><b>兼容：</b>PyCharm / IntelliJ IDEA 2025.2（build 252）到 2026.3（build 263.*）。</p>
 
 <p><b>Clean branch 需要：</b>Git 2.40+；当前分支配置 upstream，并已 fetch 远端 base
-（例如 origin/master）；当前仅支持本地 Git 可执行文件（WSL/远程 Git 在 1.2.1 不支持该操作）。</p>
+（例如 origin/master）；当前仅支持本地 Git 可执行文件（WSL/远程 Git 在 1.2.x 不支持该操作）。</p>
 
 <p><b>许可证：</b>MIT。<a href="https://github.com/razerdp/custom-multi-branch-push">源码</a> ·
 <a href="https://github.com/razerdp/custom-multi-branch-push/issues">问题反馈</a> ·

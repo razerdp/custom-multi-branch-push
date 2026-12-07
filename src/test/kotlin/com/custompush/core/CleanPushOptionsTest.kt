@@ -95,6 +95,28 @@ class CleanPushOptionsTest {
     }
 
     @Test
+    fun cleanModeKeepsTheRememberedFlagsAndUsesTheBaseAsTarget() {
+        val base = PushOptions(
+            pushTags = false,
+            runHooks = false,
+            forceWithLease = true,
+            pushOptionValues = listOf("merge_request.create", "merge_request.target=formal", "ci.skip"),
+        )
+
+        val clean = CleanPushOptions.forCleanBranch(base, "master")
+
+        assertFalse(clean.pushTags)
+        assertFalse("Run Git hooks must keep the remembered setting", clean.runHooks)
+        assertTrue(clean.forceWithLease)
+        assertTrue(clean.otherArgs.isEmpty())
+        assertEquals(
+            listOf("ci.skip", "merge_request.create", "merge_request.squash", "merge_request.target=master"),
+            clean.pushOptionValues,
+        )
+        assertEquals(null, MrTargetReminder.mismatch(clean, "origin/master", "origin"))
+    }
+
+    @Test
     fun refusesTagsAndRefExpandingFreeFormArgsInCleanMode() {
         val tagged = PushOptions(pushTags = true)
         try {

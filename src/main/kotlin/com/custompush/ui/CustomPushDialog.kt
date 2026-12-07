@@ -8,6 +8,8 @@ import com.custompush.core.CleanBranchPlan
 import com.custompush.core.CleanBranchPlanner
 import com.custompush.core.CleanPushOptions
 import com.custompush.core.NoMatchBehavior
+import com.custompush.core.MrTargetReminder
+import com.custompush.core.PushOptionSelection
 import com.custompush.core.PushOptions
 import com.custompush.core.PushPlan
 import com.custompush.core.PushPlanBuilder
@@ -25,6 +27,7 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.ui.MessageDialogBuilder
 import com.intellij.openapi.ui.Messages
 import com.intellij.ui.JBColor
 import com.intellij.ui.JBSplitter
@@ -111,30 +114,23 @@ class CustomPushDialog(
         uiDispatch = { runnable -> ApplicationManager.getApplication().invokeLater(runnable, ModalityState.any()) },
         readHead = { gateway.readHeadState(repository) },
     )
+    private val initialSelection = CustomPushSettings.initialSelection(settings.state)
     private val tagsCheck = JBCheckBox("Push tags").apply {
-        isSelected = settings.state.pushTagsByDefault
+        isSelected = initialSelection.pushTags
     }
     private val hooksCheck = JBCheckBox("Run Git hooks").apply {
-        isSelected = settings.state.runGitHooksByDefault
+        isSelected = initialSelection.runGitHooks
     }
-    private val forceCheck = JBCheckBox("Force with lease")
+    private val forceCheck = JBCheckBox("Force with lease").apply {
+        isSelected = initialSelection.forceWithLease
+    }
     private val cleanCheck = JBCheckBox("Clean branches (one MR per ticket)").apply {
         toolTipText = "Rebuild each ticket's commits from the base branch, preview the clean SHA, then push. " +
             "Other tickets' commits are not included."
         addActionListener { updateSummary() }
     }
-    private val otherOptionsField = JBTextField(settings.state.lastOtherOptions)
-    private val presetChecks: List<Pair<String, JBCheckBox>> = settings.state.presets.mapNotNull { preset ->
-        val value = CustomPushSettings.normalizeOption(preset.option)
-        if (value.isEmpty()) {
-            null
-        } else {
-            value to JBCheckBox("-o $value").apply {
-                isSelected = preset.enabled
-                toolTipText = preset.name
-            }
-        }
-    }
+    private val otherOptionsField = JBTextField(initialSelection.otherOptionsText)
+    private val presetChecks: List<Pair<String, JBCheckBox>> = buildPresetChecks()
 
     var pushRequest: PushRequest? = null
         private set
@@ -207,11 +203,17 @@ class CustomPushDialog(
         val options = buildOptions(showError = true) ?: return
 
         // Clean branches replay the selected commits from the base, so the
-        // ancestor warning of a regular push does not apply.
+        // ancestor warning of a regular push does not apply. Clean mode always
+        // rewrites the MR target to the upstream base, so the target reminder
+        // is not relevant there.
         if (cleanCheck.isSelected) {
+            rememberOptions()
             prepareCleanBranches(plan, options)
             return
         }
+
+        if (!confirmMrTarget(options)) return
+        rememberOptions()
 
         if (plan.warnings.isNotEmpty()) {
             val message = buildString {
@@ -245,6 +247,86 @@ class CustomPushDialog(
     } catch (ex: IllegalArgumentException) {
         if (showError) showError(ex.message ?: "Invalid push options.")
         null
+    }
+
+    /** The exact controls the user sees, before the free-form text is parsed. */
+    private fun currentSelection(): PushOptionSelection = PushOptionSelection(
+        pushTags = tagsCheck.isSelected,
+        runGitHooks = hooksCheck.isSelected,
+        forceWithLease = forceCheck.isSelected,
+        pushOptionValues = presetChecks.filter { it.second.isSelected }.map { it.first },
+        otherOptionsText = otherOptionsField.text,
+    )
+
+    /**
+     * Saves the confirmed selection for the next dialog. Only PUSH calls this;
+     * CANCEL and closing the dialog leave the saved history untouched.
+     */
+    private fun rememberOptions() {
+        CustomPushSettings.saveLastUsedOptions(settings.state, currentSelection())
+    }
+
+    /**
+     * Friendly advisory when the selected `merge_request.target` differs from
+     * the current branch's upstream. Continue pushes, Cancel aborts. No target,
+     * no upstream or a matching target skips the reminder, and "Don't ask again"
+     * is remembered in the settings.
+     */
+    private fun confirmMrTarget(options: PushOptions): Boolean {
+        val mismatch = MrTargetReminder.check(
+            options = options,
+            upstream = snapshot.upstreamBranchName ?: snapshot.upstreamLocalName,
+            remoteName = snapshot.defaultRemote,
+            dontAsk = settings.state.dontAskMrTargetMismatch,
+        ) ?: return true
+
+        val upstreamDisplay = snapshot.upstreamLocalName
+            ?: "${snapshot.defaultRemote}/${snapshot.upstreamBranchName}"
+        val doNotAsk = DoNotAskSettingsOption(
+            { settings.state.dontAskMrTargetMismatch },
+            { settings.state.dontAskMrTargetMismatch = true },
+            CustomPushBundle.message("mr.target.mismatch.doNotAsk"),
+        )
+        return MessageDialogBuilder.yesNo(
+            CustomPushBundle.message("mr.target.mismatch.title"),
+            CustomPushBundle.message(
+                "mr.target.mismatch.message",
+                mismatch.target,
+                snapshot.currentBranch,
+                upstreamDisplay,
+            ),
+        )
+            .yesText(CustomPushBundle.message("mr.target.mismatch.continue"))
+            .noText(CustomPushBundle.message("mr.target.mismatch.cancel"))
+            .icon(Messages.getWarningIcon())
+            .doNotAsk(doNotAsk)
+            .ask(project)
+    }
+
+    private fun buildPresetChecks(): List<Pair<String, JBCheckBox>> {
+        val selectedValues = initialSelection.pushOptionValues.toSet()
+        val checks = LinkedHashMap<String, JBCheckBox>()
+        for (preset in settings.state.presets) {
+            val value = CustomPushSettings.normalizeOption(preset.option)
+            if (value.isEmpty()) continue
+            checks.getOrPut(value) {
+                JBCheckBox("-o $value").apply {
+                    isSelected = value in selectedValues
+                    toolTipText = preset.name
+                }
+            }
+        }
+        // A remembered value can outlive its preset. Keep it visible and
+        // selected instead of silently dropping it from the next push.
+        for (value in initialSelection.pushOptionValues) {
+            checks.getOrPut(value) {
+                JBCheckBox("-o $value").apply {
+                    isSelected = true
+                    toolTipText = "Remembered push option"
+                }
+            }
+        }
+        return checks.map { (value, check) -> value to check }
     }
 
     /**

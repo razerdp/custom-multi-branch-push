@@ -9,7 +9,7 @@ need each ticket to land on its own remote branch, so a merge request does not p
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.2.1**
+- Version: **1.2.2**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -24,17 +24,21 @@ in commits from other tickets.
 
 ![Main dialog with clean branches enabled](docs/screenshots/01-clean-mode.png)
 
-### Clean branch preview
+### Push options, restored from the last PUSH
 
-![Clean branch preview with base, target, clean SHA and commit count](docs/screenshots/02-clean-preview.png)
+![Push options restored from the last confirmed push](docs/screenshots/02-options.png)
+
+### Settings
+
+![Custom Push settings page with remembered options and target warning](docs/screenshots/03-settings.png)
 
 ### Native diff opened from the tree
 
 ![Native diff viewer opened from a changed file](docs/screenshots/04-native-diff.png)
 
-### Settings
+### Merge request target reminder
 
-![Custom Push settings page with Auto branch naming](docs/screenshots/03-settings.png)
+![Localized reminder when the MR target differs from the upstream branch](docs/screenshots/05-target-reminder.png)
 
 ## Features
 
@@ -68,6 +72,16 @@ in commits from other tickets.
   “synchronous repository update in EDT” warning is avoided.
 - GitLab-style push options (`-o merge_request.*`, `-o ci.skip`, etc.), plus tags,
   Git hooks and force-with-lease.
+- **Remembered push options** — PUSH saves tags, Git hooks, force-with-lease, the
+  selected presets and the free-form “Other options” text; the next dialog restores
+  them. CANCEL does not overwrite the saved selection. A settings toggle
+  (“Remember last used push options”, on by default) can disable both restoring and
+  saving, and a file without history falls back to the existing defaults/presets.
+- **MR target reminder** — when the selected `merge_request.target` differs from the
+  current branch's upstream (for example target `formal`, upstream `origin/master`),
+  a friendly Continue/Cancel dialog explains the mismatch before pushing. It is
+  advisory, skipped when no target is selected, and can be turned off with
+  “Don't ask again”. Text is localized in English and Chinese from the IDE locale.
 - Option presets and defaults are stored in IDE settings
   (`Settings | Tools | Custom Push`), not in a project-local file.
 - Branch suggestions are merged from remote and local refs and can be filtered by
@@ -92,7 +106,7 @@ in commits from other tickets.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.2.1.zip` from the release.
+1. Download `custom-multi-branch-push-1.2.2.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -113,6 +127,9 @@ JetBrains Marketplace.
    - **Force with lease** — force-with-lease for the selected refspecs.
    - Preset push options, including `Target hotfix` and `Target formal`.
    - **Other options** — free-form Git push arguments.
+   The controls reopen with the options of the last confirmed PUSH. CANCEL keeps the
+   previous saved selection. If a `merge_request.target` differs from the current
+   upstream, a Continue/Cancel reminder is shown before anything is pushed.
 6. Optional: tick **Clean branches (one MR per ticket)**. PUSH prepares a clean
    commit chain for each ticket from the base branch and opens a preview with the
    base, target branch, clean SHA and commit count. Review it and confirm to push
@@ -155,6 +172,14 @@ worktree, stages files or rewrites the original branch.
   - **Push tags by default**
   - **Run Git hooks by default**
   - **Continue pushing remaining branches after a failure**
+  - **Remember last used push options** (default on) — restores the complete
+    selection on the next PUSH and saves the selection only when PUSH is confirmed.
+    When off, the dialog always starts from the defaults/presets and nothing is
+    saved. Toggling it off keeps the stored history, so turning it back on restores
+    the last confirmed selection.
+  - **Warn when the merge request target differs from the current branch upstream**
+    (default on) — the dialog-level “Don't ask again” checkbox turns this off and
+    is persisted; re-enable it here.
 - Default presets include:
 
   ```
@@ -171,9 +196,13 @@ worktree, stages files or rewrites the original branch.
 
 - Settings are stored in the IDE config directory as `custom-push.xml`.
 - Existing 1.0.x settings are migrated: missing default presets are appended
-  without overwriting or duplicating user entries.
-- The dialog never writes preset definitions; it only remembers the last free-form
-  “Other options” text.
+  without overwriting or duplicating user entries. Settings written before 1.2.2
+  migrate to version 4 with remembering enabled and no complete history, so the
+  first 1.2.2 dialog uses the existing defaults/presets (the legacy free-form text
+  still prefills “Other options”).
+- The dialog never writes preset definitions. PUSH updates the remembered selection
+  (flags, selected preset values and the free-form text); CANCEL and closing the
+  dialog leave it untouched.
 
 ## Compatibility
 
@@ -213,7 +242,7 @@ worktree, stages files or rewrites the original branch.
   current branch has no upstream, configure one (for example `origin/master`) and
   try again.
 - Clean branches currently require a local Git executable; WSL and remote Git
-  interpreters are not supported for this operation in 1.2.1.
+  interpreters are not supported for this operation in 1.2.x.
 - Binary files (NUL bytes) and files larger than 2 MB are not previewed. Text is
   decoded strictly as UTF-8 first, then with platform and GB18030 fallbacks; if it still
   cannot be decoded reliably, the dialog shows a clear message instead of replacing
@@ -246,7 +275,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.2.1.zip
+build/distributions/custom-multi-branch-push-1.2.2.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -270,13 +299,16 @@ Run the complete suite with:
 gradlew.bat test
 ```
 
-The suite contains 142 unit/integration tests. It covers commit grouping, refspec
+The suite contains 161 unit/integration tests. It covers commit grouping, refspec
 and push-argument generation, clean-branch planning and option rewriting,
 merge-tree/commit-tree chains, conflict handling, author/message preservation,
-anchor-ref cleanup, branch-name validation, settings serialization and migration,
-branch filtering, refresh/selection preservation, and real `git push` runs against
-temporary bare repositories. Read-only Git commands are also exercised from a
-background thread with a hard deadline. No real project data is used by the tests.
+anchor-ref cleanup, branch-name validation, settings serialization/migration,
+remembered push options (PUSH save, CANCEL no overwrite, defaults without history,
+selected/other values), MR target detection and the EN/ZH reminder resources,
+clean-mode target handling, branch filtering, refresh/selection preservation, and
+real `git push` runs against temporary bare repositories. Read-only Git commands
+are also exercised from a background thread with a hard deadline. No real project
+data is used by the tests.
 
 
 - The plugin performs local Git reads and the push you explicitly request.
@@ -299,7 +331,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.2.1
+- 版本：1.2.2
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -323,6 +355,13 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
   “synchronous repository update in EDT” 告警。
 - 双击文件、Ctrl+D 或 Show Diff 打开原生 IntelliJ diff；选中提交时不再自动计算 diff。
 - 支持 `Push tags`、`Run Git hooks`、`Force with lease`。
+- **记住上次推送选项**：PUSH 时保存 tags、Git hooks、force-with-lease、勾选的预设和
+  “Other options” 文本，下次打开自动恢复；CANCEL 不会覆盖已保存的选择。设置页可关闭
+  “Remember last used push options”（默认开启），无历史时回退到现有默认值/预设。
+- **MR 目标分支提醒**：当所选 `merge_request.target` 与当前分支 upstream 不一致时
+  （例如 target 为 `formal`、upstream 为 `origin/master`），推送前会弹出友好的
+  继续/取消确认；只是提醒，不硬性拦截；没有 target 时跳过；可勾选“不再询问”，
+  默认仍然提醒。标题、正文和按钮随 IDE 语言显示中文/英文。
 - 支持 GitLab push options（`merge_request.create`、`merge_request.target=hotfix`
   等），预设和默认值保存在 IDE 设置的 `custom-push.xml`，不写项目本地文件。
 - 目标分支下拉合并远端/本地分支，支持输入过滤；内置 `Target hotfix`、
@@ -354,7 +393,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.2.1.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.2.2.zip`。
 
 ### 已知限制
 
@@ -371,7 +410,10 @@ gradlew.bat clean test build buildPlugin
   不改工作区文件、索引或原提交。超大仓库逐个 commit 三方合并可能比普通推送慢。
 - Clean branch 需要当前分支配置 upstream（例如 `origin/master`）来确定远端 base，
   并且需要已 fetch 的远端跟踪引用；没有 upstream 或 `origin/<base>` 时请先配置/fetch 再重试。
-- Clean branch 当前只支持本地 Git 可执行文件；WSL 和远程 Git 解释器在 1.2.1 中不支持该操作。
+- Clean branch 当前只支持本地 Git 可执行文件；WSL 和远程 Git 解释器在 1.2.x 中不支持该操作。
+- “记住上次推送选项”只保存在 IDE 设置；首次升级没有完整历史时使用现有默认值/预设。
+  MR 目标提醒只是确认，不会阻止推送；clean branch 的 MR 目标固定为 upstream base，
+  因此 clean 模式下不弹出该提醒。
 - push options 会应用到本次操作的所有目标分支。
 - 不自动提交、不自动推送、不修改全局 Git 配置。
 - 自动分组是确定性的正则/模板逻辑，不使用 AI；同组提交中间夹着其它组提交时，普通推送

@@ -25,6 +25,14 @@ class CustomPushSettingsTest {
         assertEquals(com.custompush.core.AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE, state.branchNameTemplate)
         assertEquals("", state.defaultBranchName)
         assertEquals("KEEP", state.noMatchBehavior)
+        assertTrue(state.rememberLastUsedOptions)
+        assertFalse(state.lastUsedOptionsPresent)
+        assertFalse(state.lastUsedPushTags)
+        assertTrue(state.lastUsedRunGitHooks)
+        assertFalse(state.lastUsedForceWithLease)
+        assertTrue(state.lastUsedPushOptionValues.isEmpty())
+        assertEquals("", state.lastUsedOtherOptions)
+        assertFalse(state.dontAskMrTargetMismatch)
         assertEquals(
             listOf(
                 "merge_request.create",
@@ -48,7 +56,11 @@ class CustomPushSettingsTest {
         settings.loadState(old)
 
         val state = settings.state
+        assertEquals(4, CustomPushSettings.CURRENT_SETTINGS_VERSION)
         assertEquals(CustomPushSettings.CURRENT_SETTINGS_VERSION, state.settingsVersion)
+        assertTrue("1.2.1 migration keeps remembering on", state.rememberLastUsedOptions)
+        assertFalse("1.2.1 must not invent a last-used history", state.lastUsedOptionsPresent)
+        assertFalse(state.dontAskMrTargetMismatch)
         assertEquals(9, state.presets.size)
         val create = state.presets.single { it.option == "merge_request.create" }
         assertEquals("Create MR", create.name)
@@ -118,6 +130,14 @@ class CustomPushSettingsTest {
             branchNameTemplate = "{author}_{group}"
             defaultBranchName = "{user}_main_default"
             noMatchBehavior = "DEFAULT"
+            rememberLastUsedOptions = false
+            lastUsedOptionsPresent = true
+            lastUsedPushTags = true
+            lastUsedRunGitHooks = false
+            lastUsedForceWithLease = true
+            lastUsedPushOptionValues = mutableListOf("merge_request.create", "ci.skip")
+            lastUsedOtherOptions = "--no-thin"
+            dontAskMrTargetMismatch = true
             presets = mutableListOf(
                 CustomPushSettings.PushOptionPreset("Create MR", "merge_request.create", true),
                 CustomPushSettings.PushOptionPreset("Skip CI", "ci.skip", false),
@@ -137,6 +157,14 @@ class CustomPushSettingsTest {
         assertEquals("{author}_{group}", restored.branchNameTemplate)
         assertEquals("{user}_main_default", restored.defaultBranchName)
         assertEquals("DEFAULT", restored.noMatchBehavior)
+        assertFalse(restored.rememberLastUsedOptions)
+        assertTrue(restored.lastUsedOptionsPresent)
+        assertTrue(restored.lastUsedPushTags)
+        assertFalse(restored.lastUsedRunGitHooks)
+        assertTrue(restored.lastUsedForceWithLease)
+        assertEquals(listOf("merge_request.create", "ci.skip"), restored.lastUsedPushOptionValues)
+        assertEquals("--no-thin", restored.lastUsedOtherOptions)
+        assertTrue(restored.dontAskMrTargetMismatch)
         assertEquals(2, restored.presets.size)
         assertEquals("Create MR", restored.presets[0].name)
         assertEquals("merge_request.create", restored.presets[0].option)
@@ -206,6 +234,53 @@ class CustomPushSettingsTest {
         second.presets[0].name = first.presets[0].name
         second.branchNameTemplate = "{group}"
         assertFalse(CustomPushSettings.statesEqual(first, second))
+    }
+
+    @Test
+    fun migrationFromVersion3KeepsOldFreeFormTextButStartsWithoutFullHistory() {
+        val old = CustomPushSettings.defaultState().apply {
+            settingsVersion = 3
+            lastOtherOptions = "--no-thin"
+            rememberLastUsedOptions = false
+            lastUsedOptionsPresent = true
+            lastUsedPushTags = true
+            dontAskMrTargetMismatch = true
+        }
+        val settings = CustomPushSettings()
+        settings.loadState(old)
+
+        assertEquals(4, settings.state.settingsVersion)
+        assertTrue(settings.state.rememberLastUsedOptions)
+        assertFalse(settings.state.lastUsedOptionsPresent)
+        assertFalse(settings.state.lastUsedPushTags)
+        assertFalse(settings.state.dontAskMrTargetMismatch)
+        // The legacy free-form field keeps prefilling "Other options".
+        assertEquals("--no-thin", settings.state.lastOtherOptions)
+    }
+
+    @Test
+    fun deepCopyCopiesRememberedOptionsAndDoNotAskFlag() {
+        val source = CustomPushSettings.defaultState().apply {
+            rememberLastUsedOptions = false
+            lastUsedOptionsPresent = true
+            lastUsedPushTags = true
+            lastUsedRunGitHooks = false
+            lastUsedForceWithLease = true
+            lastUsedPushOptionValues = mutableListOf("ci.skip")
+            lastUsedOtherOptions = "--no-thin"
+            dontAskMrTargetMismatch = true
+        }
+        val copy = CustomPushSettings.deepCopy(source)
+
+        assertTrue(CustomPushSettings.statesEqual(source, copy))
+        assertNotSame(source.lastUsedPushOptionValues, copy.lastUsedPushOptionValues)
+        copy.lastUsedPushOptionValues.add("merge_request.create")
+        copy.lastUsedOtherOptions = "changed"
+        copy.dontAskMrTargetMismatch = false
+
+        assertEquals(listOf("ci.skip"), source.lastUsedPushOptionValues)
+        assertEquals("--no-thin", source.lastUsedOtherOptions)
+        assertTrue(source.dontAskMrTargetMismatch)
     }
 
     @Test

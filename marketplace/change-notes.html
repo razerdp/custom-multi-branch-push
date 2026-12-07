@@ -1,10 +1,9 @@
-<h3>1.2.1 — clean branches for ticket MRs (no stacked behavior)</h3>
+<h3>1.2.2 — remembered push options and a localized MR target reminder</h3>
 
 <ul>
-  <li>Re-released as 1.2.1: main now contains the clean branch implementation and no stacked-MR code or stacked MR targets. The earlier v1.2.0 tag remains a historical stacked release.</li>
-  <li>Prepare clean branches: each ticket's selected commits are replayed from the remote base branch with three-way merges and committed with the original author, date and message — without checkout, worktree or history rewriting.</li>
-  <li>Preview every group with its base, target branch, clean SHA and commit count before pushing. Conflict groups are reported with their paths and are never pushed.</li>
-  <li>Clean pushes run serially per ticket, target the base branch, request a merge request and squash, and keep the original branch and its commits untouched.</li>
-  <li>Clean mode accepts only push-option free-form arguments, refuses tags, rejects merge/root commits, and uses unique anchor refs per run.</li>
-  <li>Per-group push status, anchor-ref cleanup, and no rollback of earlier successful clean pushes.</li>
+  <li>The push dialog remembers the last confirmed options: Push tags, Run Git hooks, Force with lease, selected preset values and the "Other options" text. PUSH saves the selection; CANCEL does not overwrite it. A selection saved by an earlier run is restored when the dialog opens, and a file without history falls back to the existing defaults/presets.</li>
+  <li>New setting <b>Remember last used push options</b> (on by default): turn it off to always start from the defaults/presets and save nothing. The stored history is kept and restored when it is enabled again.</li>
+  <li>When the selected <code>merge_request.target</code> differs from the current branch upstream (for example target <code>formal</code> vs upstream <code>origin/master</code>), a friendly Continue/Cancel reminder explains the mismatch before pushing. It is advisory, skipped when no target is selected, and offers <b>Don't ask again</b> (persisted). The settings page can re-enable the warning.</li>
+  <li>The reminder title, message and buttons are localized in English and Chinese according to the IDE locale.</li>
+  <li>Clean mode uses the same remembered options; its MR target is always the upstream base, so the target reminder is not shown there. No stacked-MR behavior.</li>
 </ul>

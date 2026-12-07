@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>com.custompush.multibranch</id>
     <name>Custom Multi-Branch Push</name>
-    <version>1.2.1</version>
+    <version>1.2.2</version>
     <vendor url="https://github.com/razerdp">razerdp</vendor>
 
     <description><![CDATA[
@@ -9,13 +9,16 @@
     lets you select individual commits and assign each commit (or group) to a
     different remote branch, builds a clean branch from the base with only one
     ticket's commits, browses the changed files of each commit in a status tree,
-    opens the native diff by double-click or Ctrl+D, and supports GitLab-style
-    push options stored in IDE settings.</p>
+    opens the native diff by double-click or Ctrl+D, supports GitLab-style
+    push options stored in IDE settings, remembers the last used push options,
+    and warns when the merge request target differs from the current upstream.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.vcs</depends>
     <depends>Git4Idea</depends>
+
+    <resource-bundle>messages.CustomPushBundle</resource-bundle>
 
     <actions>
         <action id="CustomPush.Action"

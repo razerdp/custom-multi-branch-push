@@ -4,6 +4,47 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.2.2] - 2026-12-07
+
+### Added
+
+- The push dialog remembers the last confirmed push options: Push tags, Run Git
+  hooks, Force with lease, the selected preset push-option values and the free-form
+  “Other options” text. PUSH saves the selection; CANCEL and closing the dialog do
+  not overwrite it. A selection saved by an earlier run is restored when the dialog
+  opens; a file without history falls back to the existing defaults and enabled
+  presets.
+- A settings toggle, **Remember last used push options**, is on by default. When it
+  is off, the dialog starts from the defaults/presets and saves nothing; the stored
+  history is kept, so re-enabling restores it.
+- A localized MR target/upstream reminder: when the selected
+  `merge_request.target` differs from the current branch's upstream (for example
+  target `formal` versus upstream `origin/master`), the dialog shows a friendly
+  Continue/Cancel confirmation before pushing. The reminder is advisory, is skipped
+  when no target is selected, and offers **Don't ask again**, which is persisted.
+  A settings checkbox re-enables the warning.
+- English and Chinese resource bundles for the reminder, selected by the IDE locale:
+  title, message and buttons are localized.
+- Clean mode uses the same remembered options. Its MR target is always the upstream
+  base, so the target reminder is not shown in clean mode.
+
+### Changed
+
+- Settings migration version 4: settings written by 1.2.1 and older migrate with
+  remembering enabled and no complete history, preserving the previous defaults and
+  the legacy free-form “Other options” prefill.
+- Version 1.2.2; README, plugin description/change notes, Marketplace description,
+  upload guide and screenshots updated. The 1.2.1 clean package and tags are
+  unchanged.
+
+### Tests
+
+- Added tests for saving/restoring every remembered field, CANCEL leaving history
+  untouched, no-history defaults, disabling remembering, settings migration, XML
+  serialization, selected/other option normalization, target extraction from every
+  `-o`/`--push-option` form, equal/missing/mismatched targets, “Don't ask again”,
+  clean-mode target handling, and the EN/ZH resource keys.
+
 ## [1.2.1] - 2026-12-07
 
 ### Changed

@@ -2,6 +2,7 @@ package com.custompush.settings
 
 import com.custompush.core.AutoBranchNaming
 import com.custompush.core.NoMatchBehavior
+import com.custompush.core.PushOptionSelection
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.State
@@ -29,7 +30,21 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
         var defaultBranchName: String = ""
         var noMatchBehavior: String = NoMatchBehavior.KEEP.name
 
-        /** 0 in the 1.0.0 XML, 2 after preset migration, 3 after auto-naming fields. */
+        /** When false the dialog always starts from the defaults/presets and saves nothing. */
+        var rememberLastUsedOptions: Boolean = true
+
+        /** True once a complete selection was saved by PUSH; absent in migrated files. */
+        var lastUsedOptionsPresent: Boolean = false
+        var lastUsedPushTags: Boolean = false
+        var lastUsedRunGitHooks: Boolean = true
+        var lastUsedForceWithLease: Boolean = false
+        var lastUsedPushOptionValues: MutableList<String> = mutableListOf()
+        var lastUsedOtherOptions: String = ""
+
+        /** Set by the reminder's "Don't ask again" checkbox; false keeps warning. */
+        var dontAskMrTargetMismatch: Boolean = false
+
+        /** 0 in 1.0.0, 2 after preset migration, 3 after auto-naming, 4 after remembered options. */
         var settingsVersion: Int = 0
     }
 
@@ -63,6 +78,19 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
                 loaded.branchNameTemplate = AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE
             }
         }
+        if (loaded.settingsVersion < 4) {
+            // 1.2.1 and older never stored a complete last-used selection. Keep
+            // remembering enabled but start from the existing defaults/presets
+            // instead of inventing a history entry.
+            loaded.rememberLastUsedOptions = true
+            loaded.lastUsedOptionsPresent = false
+            loaded.lastUsedPushTags = false
+            loaded.lastUsedRunGitHooks = true
+            loaded.lastUsedForceWithLease = false
+            loaded.lastUsedPushOptionValues = mutableListOf()
+            loaded.lastUsedOtherOptions = ""
+            loaded.dontAskMrTargetMismatch = false
+        }
         if (loaded.settingsVersion < CURRENT_SETTINGS_VERSION) {
             loaded.settingsVersion = CURRENT_SETTINGS_VERSION
         }
@@ -70,7 +98,7 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
     }
 
     companion object {
-        const val CURRENT_SETTINGS_VERSION: Int = 3
+        const val CURRENT_SETTINGS_VERSION: Int = 4
 
         fun getInstance(): CustomPushSettings =
             ApplicationManager.getApplication().getService(CustomPushSettings::class.java)
@@ -98,8 +126,73 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
             it.branchNameTemplate = AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE
             it.defaultBranchName = ""
             it.noMatchBehavior = NoMatchBehavior.KEEP.name
+            it.rememberLastUsedOptions = true
+            it.lastUsedOptionsPresent = false
+            it.lastUsedPushTags = false
+            it.lastUsedRunGitHooks = true
+            it.lastUsedForceWithLease = false
+            it.lastUsedPushOptionValues = mutableListOf()
+            it.lastUsedOtherOptions = ""
+            it.dontAskMrTargetMismatch = false
             it.settingsVersion = CURRENT_SETTINGS_VERSION
             it.presets = defaultPresets()
+        }
+
+        /**
+         * The selection the dialog should open with.
+         *
+         * A complete saved selection is restored only while remembering is
+         * enabled. Otherwise the pre-1.2.2 behavior is used: tag/hook defaults,
+         * enabled presets and the last free-form text.
+         */
+        fun initialSelection(state: State): PushOptionSelection {
+            if (state.rememberLastUsedOptions && state.lastUsedOptionsPresent) {
+                return PushOptionSelection(
+                    pushTags = state.lastUsedPushTags,
+                    runGitHooks = state.lastUsedRunGitHooks,
+                    forceWithLease = state.lastUsedForceWithLease,
+                    pushOptionValues = normalizeOptionList(state.lastUsedPushOptionValues),
+                    otherOptionsText = state.lastUsedOtherOptions,
+                )
+            }
+            return PushOptionSelection(
+                pushTags = state.pushTagsByDefault,
+                runGitHooks = state.runGitHooksByDefault,
+                forceWithLease = false,
+                pushOptionValues = normalizeOptionList(
+                    state.presets.filter { it.enabled }.map { it.option },
+                ),
+                otherOptionsText = if (state.rememberLastUsedOptions) state.lastOtherOptions else "",
+            )
+        }
+
+        /**
+         * Stores the selection confirmed by PUSH. Cancel never calls this, so a
+         * discarded dialog leaves the saved history untouched. When remembering
+         * is disabled nothing is written.
+         */
+        fun saveLastUsedOptions(state: State, selection: PushOptionSelection) {
+            if (!state.rememberLastUsedOptions) return
+            state.lastUsedOptionsPresent = true
+            state.lastUsedPushTags = selection.pushTags
+            state.lastUsedRunGitHooks = selection.runGitHooks
+            state.lastUsedForceWithLease = selection.forceWithLease
+            state.lastUsedPushOptionValues =
+                normalizeOptionList(selection.pushOptionValues).toMutableList()
+            state.lastUsedOtherOptions = selection.otherOptionsText
+            // Keep the legacy field in sync so an older plugin build still sees
+            // the free-form text after a downgrade.
+            state.lastOtherOptions = selection.otherOptionsText
+        }
+
+        /** Trims, normalizes and de-duplicates push-option values, preserving order. */
+        fun normalizeOptionList(values: Iterable<String>): List<String> {
+            val seen = LinkedHashSet<String>()
+            for (raw in values) {
+                val value = normalizeOption(raw)
+                if (value.isNotEmpty()) seen.add(value)
+            }
+            return seen.toList()
         }
 
         /**
@@ -131,6 +224,14 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
                 first.branchNameTemplate == second.branchNameTemplate &&
                 first.defaultBranchName == second.defaultBranchName &&
                 first.noMatchBehavior == second.noMatchBehavior &&
+                first.rememberLastUsedOptions == second.rememberLastUsedOptions &&
+                first.lastUsedOptionsPresent == second.lastUsedOptionsPresent &&
+                first.lastUsedPushTags == second.lastUsedPushTags &&
+                first.lastUsedRunGitHooks == second.lastUsedRunGitHooks &&
+                first.lastUsedForceWithLease == second.lastUsedForceWithLease &&
+                first.lastUsedPushOptionValues == second.lastUsedPushOptionValues &&
+                first.lastUsedOtherOptions == second.lastUsedOtherOptions &&
+                first.dontAskMrTargetMismatch == second.dontAskMrTargetMismatch &&
                 first.presets.size == second.presets.size &&
                 first.presets.indices.all { index ->
                     val a = first.presets[index]
@@ -149,6 +250,14 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
             copy.branchNameTemplate = source.branchNameTemplate
             copy.defaultBranchName = source.defaultBranchName
             copy.noMatchBehavior = source.noMatchBehavior
+            copy.rememberLastUsedOptions = source.rememberLastUsedOptions
+            copy.lastUsedOptionsPresent = source.lastUsedOptionsPresent
+            copy.lastUsedPushTags = source.lastUsedPushTags
+            copy.lastUsedRunGitHooks = source.lastUsedRunGitHooks
+            copy.lastUsedForceWithLease = source.lastUsedForceWithLease
+            copy.lastUsedPushOptionValues = source.lastUsedPushOptionValues.toMutableList()
+            copy.lastUsedOtherOptions = source.lastUsedOtherOptions
+            copy.dontAskMrTargetMismatch = source.dontAskMrTargetMismatch
             copy.settingsVersion = source.settingsVersion
             copy.presets = source.presets.map {
                 PushOptionPreset(it.name, it.option, it.enabled)
