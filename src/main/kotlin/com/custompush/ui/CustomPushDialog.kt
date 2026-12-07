@@ -4,18 +4,25 @@ import com.custompush.core.AutoBranchConfig
 import com.custompush.core.AutoBranchNaming
 import com.custompush.core.BackgroundHeadCheck
 import com.custompush.core.BranchName
+import com.custompush.core.CleanBranchPlan
+import com.custompush.core.CleanBranchPlanner
+import com.custompush.core.CleanPushOptions
 import com.custompush.core.NoMatchBehavior
 import com.custompush.core.PushOptions
 import com.custompush.core.PushPlan
 import com.custompush.core.PushPlanBuilder
-import com.custompush.core.StackedPlanBuilder
-import com.custompush.core.StackedPushPlan
+import com.custompush.git.CleanBase
+import com.custompush.git.CleanBranchCreator
 import com.custompush.git.GitGateway
 import com.custompush.git.LiveHeadState
 import com.custompush.git.GitSnapshot
+import com.custompush.git.PreparedCleanGroup
 import com.custompush.settings.CustomPushSettings
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
@@ -26,7 +33,6 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.table.JBTable
-import com.intellij.ui.DocumentAdapter
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import git4idea.repo.GitRepository
@@ -46,14 +52,23 @@ import javax.swing.JPanel
 import javax.swing.JTable
 import java.util.concurrent.Executor
 import javax.swing.ListSelectionModel
-import javax.swing.event.DocumentEvent
 import javax.swing.table.DefaultTableCellRenderer
 
 /** Everything needed to start the background push after the dialog closes. */
 data class PushRequest(
     val plan: PushPlan,
     val options: PushOptions,
-    val stackedPlan: StackedPushPlan? = null,
+    val cleanRequest: CleanPushRequest? = null,
+)
+
+/** Prepared clean branches, their base and the options confirmed in the preview. */
+data class CleanPushRequest(
+    val plan: CleanBranchPlan,
+    val base: CleanBase,
+    val preparedGroups: List<PreparedCleanGroup>,
+    val options: PushOptions,
+    /** The preparation run that owns the temporary anchor refs. */
+    val creator: CleanBranchCreator,
 )
 
 /**
@@ -90,6 +105,7 @@ class CustomPushDialog(
     }
     private var refreshing = false
     private var headCheckInProgress = false
+    private var cleanPrepareInProgress = false
     private val headCheck = BackgroundHeadCheck<LiveHeadState>(
         executor = Executor { runnable -> ApplicationManager.getApplication().executeOnPooledThread(runnable) },
         uiDispatch = { runnable -> ApplicationManager.getApplication().invokeLater(runnable, ModalityState.any()) },
@@ -102,8 +118,9 @@ class CustomPushDialog(
         isSelected = settings.state.runGitHooksByDefault
     }
     private val forceCheck = JBCheckBox("Force with lease")
-    private val stackedCheck = JBCheckBox("Stacked MRs").apply {
-        toolTipText = "Chain MR targets: oldest -> base branch, then each new group -> previous group branch"
+    private val cleanCheck = JBCheckBox("Clean branches (one MR per ticket)").apply {
+        toolTipText = "Rebuild each ticket's commits from the base branch, preview the clean SHA, then push. " +
+            "Other tickets' commits are not included."
         addActionListener { updateSummary() }
     }
     private val otherOptionsField = JBTextField(settings.state.lastOtherOptions)
@@ -130,10 +147,6 @@ class CustomPushDialog(
         setOKActionEnabled(snapshot.commits.isNotEmpty())
         setSize(1200, 720)
         tableModel.onChange = { updateSummary() }
-        presetChecks.forEach { (_, check) -> check.addActionListener { updateSummary() } }
-        otherOptionsField.document.addDocumentListener(object : DocumentAdapter() {
-            override fun textChanged(e: DocumentEvent) = updateSummary()
-        })
         updateHeader()
         updateSummary()
         if (snapshot.commits.isNotEmpty()) {
@@ -156,7 +169,7 @@ class CustomPushDialog(
     }
 
     override fun doOKAction() {
-        if (headCheckInProgress) return
+        if (headCheckInProgress || cleanPrepareInProgress) return
         if (refreshing) {
             setStatus("Please wait for the commit list refresh to finish.", warning = false)
             return
@@ -192,37 +205,21 @@ class CustomPushDialog(
         }
 
         val options = buildOptions(showError = true) ?: return
-        val stackedPlan = if (stackedCheck.isSelected) {
-            StackedPlanBuilder.build(plan, snapshot.commits, snapshot.defaultTargetBranch)
-        } else {
-            null
+
+        // Clean branches replay the selected commits from the base, so the
+        // ancestor warning of a regular push does not apply.
+        if (cleanCheck.isSelected) {
+            prepareCleanBranches(plan, options)
+            return
         }
 
-        if (stackedPlan != null) {
-            if (stackedPlan.warnings.isNotEmpty()) {
-                val message = buildString {
-                    append("Stacked MRs chain the merge request targets: the oldest group targets the base branch, ")
-                    append("then each group targets the previous group's branch.\n\n")
-                    append("Git still pushes every ancestor with each branch; only the chained MR targets ")
-                    append("isolate what each merge request shows.\n\n")
-                    stackedPlan.warnings.forEach { append("- ").append(it).append('\n') }
-                    append("\nContinue with the push?")
-                }
-                val answer = Messages.showYesNoDialog(
-                    project,
-                    message,
-                    "Stacked MR Warning",
-                    Messages.getWarningIcon(),
-                )
-                if (answer != Messages.YES) return
-            }
-        } else if (plan.warnings.isNotEmpty()) {
+        if (plan.warnings.isNotEmpty()) {
             val message = buildString {
                 append("Git cannot push only a subset of a branch's history: pushing a commit also sends all of its ancestors.\n\n")
                 plan.warnings.forEach { append("- ").append(it).append('\n') }
                 append("\nThe affected branches will contain those extra commits. ")
-                append("To isolate arbitrary interleaved commits, use a rebase/cherry-pick workflow, ")
-                append("or enable Stacked MRs to chain each merge request target to the previous branch.\n\n")
+                append("To isolate arbitrary interleaved commits, tick 'Clean branches (one MR per ticket)' ")
+                append("to rebuild each ticket from the base without ancestor commits, or use a rebase/cherry-pick workflow.\n\n")
                 append("Continue with the push?")
             }
             val answer = Messages.showYesNoDialog(
@@ -234,7 +231,7 @@ class CustomPushDialog(
             if (answer != Messages.YES) return
         }
 
-        startHeadCheck(plan, options, stackedPlan)
+        startHeadCheck(plan, options)
     }
 
     private fun buildOptions(showError: Boolean): PushOptions? = try {
@@ -250,16 +247,193 @@ class CustomPushDialog(
         null
     }
 
-    private fun startHeadCheck(plan: PushPlan, options: PushOptions, stackedPlan: StackedPushPlan?) {
+    /**
+     * Resolves the clean base and replays every group on top of it in one
+     * background task. The original branch is never checked out or modified;
+     * anchors are removed as soon as the run stops without a preview.
+     */
+    private fun prepareCleanBranches(plan: PushPlan, options: PushOptions) {
+        if (cleanPrepareInProgress || headCheckInProgress) return
+        if (refreshing) {
+            setStatus("Please wait for the commit list refresh to finish.", warning = false)
+            return
+        }
+        if (snapshot.upstreamBranchName == null) {
+            // Without an upstream, defaultTargetBranch falls back to the current
+            // branch; replaying the selected commits on top of that tip would
+            // duplicate them. Require an explicit remote base instead.
+            showError(
+                "Clean branches need an upstream branch to use as the base (for example origin/master). " +
+                    "Configure the current branch's upstream and try again.",
+            )
+            return
+        }
+        if (!gateway.isLocalGit()) {
+            showError(
+                "Clean branches currently require a local Git executable. " +
+                    "WSL and remote Git interpreters are not supported for this operation.",
+            )
+            return
+        }
+        CleanPushOptions.validateCleanOptions(options)?.let { problem ->
+            showError(problem)
+            return
+        }
+        val cleanPlan = CleanBranchPlanner.build(plan, snapshot.defaultTargetBranch)
+        if (cleanPlan.errors.isNotEmpty()) {
+            showError(cleanPlan.errors.joinToString("\n"))
+            return
+        }
+        if (cleanPlan.groups.isEmpty()) {
+            showError("Select at least one commit to push.")
+            return
+        }
+        cleanPrepareInProgress = true
+        refreshButton.isEnabled = false
+        setOKActionEnabled(false)
+        setStatus("Preparing clean branches...", warning = false)
+        val creator = gateway.newCleanBranchCreator(repository, snapshot.defaultRemote)
+
+        ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Preparing clean branches", true) {
+            private var resolvedBase: CleanBase? = null
+            private val prepared = mutableListOf<PreparedCleanGroup>()
+            private var cancelledDuringRun = false
+
+            override fun run(indicator: ProgressIndicator) {
+                try {
+                    indicator.text = "Resolving clean branch base..."
+                    val base = creator.resolveBase(cleanPlan.baseBranch)
+                    resolvedBase = base
+                    for (group in cleanPlan.groups) {
+                        if (indicator.isCanceled) {
+                            cancelledDuringRun = true
+                            cleanupCleanAnchors(creator, cleanPlan)
+                            return
+                        }
+                        indicator.text = "Clean branch ${group.branch}"
+                        indicator.text2 = "0/${group.commitCount}"
+                        val result = creator.prepareGroup(
+                            group = group,
+                            baseCommit = base.commit,
+                            isCancelled = { indicator.isCanceled },
+                            onCommit = { index, total, commit ->
+                                indicator.text = "Clean branch ${group.branch}"
+                                indicator.text2 = "$index/$total ${commit.shortHash} ${commit.subject}"
+                            },
+                        )
+                        prepared += result
+                        if (indicator.isCanceled) {
+                            cancelledDuringRun = true
+                            cleanupCleanAnchors(creator, cleanPlan)
+                            return
+                        }
+                    }
+                } catch (ex: Exception) {
+                    cleanupCleanAnchors(creator, cleanPlan)
+                    throw ex
+                }
+            }
+
+            override fun onSuccess() {
+                if (isDisposed) {
+                    cleanupCleanAnchorsAsync(creator, cleanPlan)
+                    return
+                }
+                finishPreparation()
+                if (cancelledDuringRun) {
+                    setStatus("Clean branch preparation cancelled.", warning = false)
+                    cleanupCleanAnchorsAsync(creator, cleanPlan)
+                    return
+                }
+                val base = resolvedBase
+                if (base == null) {
+                    setStatus("Clean branch base was not resolved.", warning = true)
+                    showError("Clean branch base was not resolved. Fetch the remote branch and try again.")
+                    return
+                }
+                showCleanPreview(plan, options, cleanPlan, base, prepared.toList(), creator)
+            }
+
+            override fun onCancel() {
+                if (isDisposed) {
+                    cleanupCleanAnchorsAsync(creator, cleanPlan)
+                    return
+                }
+                finishPreparation()
+                setStatus("Clean branch preparation cancelled.", warning = false)
+                cleanupCleanAnchorsAsync(creator, cleanPlan)
+            }
+
+            override fun onThrowable(error: Throwable) {
+                if (isDisposed) {
+                    cleanupCleanAnchorsAsync(creator, cleanPlan)
+                    return
+                }
+                finishPreparation()
+                val message = error.message ?: error.toString()
+                setStatus("Clean branch preparation failed: $message", warning = true)
+                cleanupCleanAnchorsAsync(creator, cleanPlan)
+                showError("Cannot prepare clean branches: $message")
+            }
+
+            private fun finishPreparation() {
+                cleanPrepareInProgress = false
+                refreshButton.isEnabled = true
+                setOKActionEnabled(tableModel.rows.isNotEmpty())
+            }
+        })
+    }
+
+    private fun showCleanPreview(
+        plan: PushPlan,
+        options: PushOptions,
+        cleanPlan: CleanBranchPlan,
+        base: CleanBase,
+        prepared: List<PreparedCleanGroup>,
+        creator: CleanBranchCreator,
+    ) {
+        if (isDisposed) {
+            cleanupCleanAnchorsAsync(creator, cleanPlan)
+            return
+        }
+        val accepted = CleanBranchPreviewDialog(project, cleanPlan, base, prepared).showAndGet()
+        if (!accepted) {
+            cleanupCleanAnchorsAsync(creator, cleanPlan)
+            refreshButton.isEnabled = true
+            setOKActionEnabled(tableModel.rows.isNotEmpty())
+            setStatus("Clean branch preview cancelled.", warning = false)
+            return
+        }
+        startHeadCheck(plan, options, CleanPushRequest(cleanPlan, base, prepared, options, creator))
+    }
+
+    /** Best-effort removal of the temporary clean anchors; safe to call twice. */
+    private fun cleanupCleanAnchors(creator: CleanBranchCreator, plan: CleanBranchPlan) {
+        runCatching { creator.deleteAllAnchorRefs(plan.groups.map { it.branch }) }
+    }
+
+    private fun cleanupCleanAnchorsAsync(creator: CleanBranchCreator, plan: CleanBranchPlan) {
+        ApplicationManager.getApplication().executeOnPooledThread { cleanupCleanAnchors(creator, plan) }
+    }
+
+    private fun startHeadCheck(
+        plan: PushPlan,
+        options: PushOptions,
+        cleanRequest: CleanPushRequest? = null,
+    ) {
         headCheckInProgress = true
         refreshButton.isEnabled = false
         setOKActionEnabled(false)
         setStatus("Checking HEAD...", warning = false)
         val expected = LiveHeadState(snapshot.currentBranch, snapshot.headOid)
         headCheck.start { live ->
-            if (isDisposed) return@start
+            if (isDisposed) {
+                cleanRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
+                return@start
+            }
             headCheckInProgress = false
             if (live == null) {
+                cleanRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
                 refreshButton.isEnabled = true
                 setStatus("Cannot read HEAD for the current branch.", warning = true)
                 setOKActionEnabled(tableModel.rows.isNotEmpty())
@@ -267,6 +441,7 @@ class CustomPushDialog(
                 return@start
             }
             if (live.branch != expected.branch || live.oid != expected.oid) {
+                cleanRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
                 refreshSnapshot(fromPush = true)
                 return@start
             }
@@ -285,12 +460,9 @@ class CustomPushDialog(
                 snapshot.defaultTargetBranch,
             )
             val currentOptions = buildOptions(showError = false)
-            val currentStacked = if (stackedCheck.isSelected) {
-                StackedPlanBuilder.build(currentPlan, snapshot.commits, snapshot.defaultTargetBranch)
-            } else {
-                null
-            }
-            if (currentPlan != plan || currentOptions != options || currentStacked != stackedPlan) {
+            val cleanSelectionChanged = cleanCheck.isSelected != (cleanRequest != null)
+            if (currentPlan != plan || currentOptions != options || cleanSelectionChanged) {
+                cleanRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
                 refreshButton.isEnabled = true
                 setOKActionEnabled(tableModel.rows.isNotEmpty())
                 setStatus("The dialog changed while HEAD was being checked. Review the list and press PUSH again.", warning = true)
@@ -299,7 +471,7 @@ class CustomPushDialog(
 
             setStatus("", warning = false)
             setOKActionEnabled(tableModel.rows.isNotEmpty())
-            pushRequest = PushRequest(plan, options, stackedPlan)
+            pushRequest = PushRequest(plan, options, cleanRequest)
             super.doOKAction()
         }
     }
@@ -412,7 +584,7 @@ class CustomPushDialog(
         flags.add(tagsCheck)
         flags.add(hooksCheck)
         flags.add(forceCheck)
-        flags.add(stackedCheck)
+        flags.add(cleanCheck)
 
         val presetGrid = JPanel(GridLayout(0, 3, 12, 4))
         presetChecks.forEach { presetGrid.add(it.second) }
@@ -669,34 +841,8 @@ class CustomPushDialog(
             snapshot.defaultRemote,
             snapshot.defaultTargetBranch,
         )
-        if (stackedCheck.isSelected && plan.isPushable) {
-            val stack = StackedPlanBuilder.build(plan, snapshot.commits, snapshot.defaultTargetBranch)
-            val overriddenTarget = buildOptions(showError = false)
-                ?.let { StackedPlanBuilder.hasGlobalMergeTarget(it) } == true
-            val hasIssues = plan.errors.isNotEmpty() || stack.warnings.isNotEmpty() || overriddenTarget
-            val html = buildString {
-                append("<html>Stacked MRs (oldest &rarr; newest) &middot; base: ")
-                append(escapeHtml(stack.baseBranch))
-                stack.groupsOldestFirst.forEachIndexed { index, stacked ->
-                    append("<br>").append(index + 1).append(". ")
-                    append(escapeHtml(stacked.group.branch))
-                    append(" &rarr; MR target: ")
-                    append(escapeHtml(stacked.mergeRequestTarget))
-                    append(" (").append(stacked.group.commitCount).append(" commit(s))")
-                }
-                append("<br>Branches still contain their ancestors; only the chained MR targets isolate MR diffs.")
-                if (overriddenTarget) {
-                    append("<br>Warning: global merge_request.target options are overridden by the stack targets.")
-                }
-                stack.warnings.forEach { append("<br>Warning: ").append(escapeHtml(it)) }
-                plan.errors.take(3).forEach { append("<br>").append(escapeHtml(it)) }
-                append("</html>")
-            }
-            summaryLabel.text = html
-            summaryLabel.foreground = if (hasIssues) UIUtil.getErrorForeground() else UIUtil.getLabelForeground()
-            summaryLabel.toolTipText = (plan.errors + stack.warnings +
-                if (overriddenTarget) listOf("Global merge_request.target is overridden by Stacked MRs.") else emptyList())
-                .joinToString("\n").ifBlank { null }
+        if (cleanCheck.isSelected) {
+            updateCleanSummary(plan)
             return
         }
         val hasIssues = plan.errors.isNotEmpty() || plan.warnings.isNotEmpty()
@@ -717,6 +863,36 @@ class CustomPushDialog(
         summaryLabel.text = html
         summaryLabel.foreground = if (hasIssues) UIUtil.getErrorForeground() else UIUtil.getLabelForeground()
         summaryLabel.toolTipText = (plan.errors + plan.warnings).joinToString("\n").ifBlank { null }
+    }
+
+    private fun updateCleanSummary(plan: PushPlan) {
+        val cleanPlan = CleanBranchPlanner.build(plan, snapshot.defaultTargetBranch)
+        val issues = plan.errors + cleanPlan.errors + cleanPlan.warnings
+        val baseLabel = if (snapshot.upstreamBranchName == null) {
+            "needs an upstream branch"
+        } else {
+            "${snapshot.defaultRemote}/${snapshot.defaultTargetBranch}"
+        }
+        val html = buildString {
+            append("<html><b>Clean branches</b> &middot; base: ").append(escapeHtml(baseLabel))
+            append(" &middot; MR target: ").append(escapeHtml(cleanPlan.baseBranch))
+            append(" &middot; squash: on")
+            cleanPlan.groups.forEachIndexed { index, group ->
+                append("<br>").append(index + 1).append(". ").append(escapeHtml(group.branch))
+                    .append(" &#8212; ").append(group.commitCount).append(" commit(s)")
+            }
+            if (cleanPlan.groups.isEmpty()) {
+                append("<br>No target branch will be pushed.")
+            }
+            append("<br>Each clean branch is rebuilt from the base and contains only that ticket's commits.")
+            plan.errors.forEach { append("<br>").append(escapeHtml(it)) }
+            cleanPlan.errors.forEach { append("<br>").append(escapeHtml(it)) }
+            cleanPlan.warnings.forEach { append("<br>Warning: ").append(escapeHtml(it)) }
+            append("</html>")
+        }
+        summaryLabel.text = html
+        summaryLabel.foreground = if (issues.isNotEmpty()) UIUtil.getErrorForeground() else UIUtil.getLabelForeground()
+        summaryLabel.toolTipText = issues.joinToString("\n").ifBlank { null }
     }
 
     private fun showError(message: String) {

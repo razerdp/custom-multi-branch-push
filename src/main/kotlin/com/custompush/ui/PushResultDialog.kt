@@ -48,26 +48,27 @@ class PushResultDialog(
             val builder = StringBuilder()
             builder.append("Remote: ").append(plan.remote).append('\n')
             builder.append("Pushed ").append(successes).append(" of ")
-                .append(results.size).append(" branch(es).\n")
-            val chain = results.mapNotNull { result ->
-                result.command.mergeRequestTarget?.let { target -> "${result.command.branch} -> $target" }
-            }
-            if (chain.isNotEmpty()) {
-                builder.append("Stacked MR targets: ").append(chain.joinToString("; ")).append('\n')
-            }
-            builder.append('\n')
+                .append(results.size).append(" branch(es).\n\n")
             for (result in results) {
                 val group = groups[result.command.branch]
                 val tip = group?.tip?.shortHash ?: "-"
                 builder.append(result.command.branch)
                     .append("  [").append(statusText(result.status)).append("]")
-                    .append("  tip ").append(tip)
-                    .append("  ").append(result.command.commitCount).append(" selected commit(s)")
-                result.command.mergeRequestTarget?.let { target ->
-                    builder.append("  MR target: ").append(target)
+                if (result.command.cleanTip == null) {
+                    builder.append("  tip ").append(tip)
                 }
-                builder.append('\n')
-                if (result.command.refspec != group?.refspec) {
+                builder.append("  ").append(result.command.commitCount).append(" selected commit(s)")
+                    .append('\n')
+                if (result.command.cleanTip != null) {
+                    builder.append("  original tip ").append(tip).append('\n')
+                    builder.append("  clean tip ").append(shortHash(result.command.cleanTip)).append('\n')
+                }
+                if (result.command.mergeRequestTarget != null) {
+                    builder.append("  MR target: ").append(result.command.mergeRequestTarget).append('\n')
+                }
+                if (result.command.cleanTip != null ||
+                    (result.command.preparationError == null && result.command.refspec != group?.refspec)
+                ) {
                     builder.append("  refspec: ").append(result.command.refspec).append('\n')
                 }
                 if (result.exitCode != null) {
@@ -87,5 +88,7 @@ class PushResultDialog(
             PushStatus.SKIPPED -> "SKIPPED"
             PushStatus.CANCELLED -> "CANCELLED"
         }
+
+        fun shortHash(hash: String): String = hash.take(12)
     }
 }

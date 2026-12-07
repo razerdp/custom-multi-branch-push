@@ -1,15 +1,19 @@
 package com.custompush.action
 
+import com.custompush.core.CleanBranchPushRunner
+import com.custompush.core.CleanPushOptions
 import com.custompush.core.PushCommand
 import com.custompush.core.PushCommandResult
 import com.custompush.core.PushCoordinator
 import com.custompush.core.PushPlan
 import com.custompush.core.PushStatus
+import com.custompush.git.CleanGroupStatus
 import com.custompush.git.CustomPushException
 import com.custompush.git.GitGateway
 import com.custompush.git.GitSnapshot
 import com.custompush.git.IntelliJGitPushRunner
 import com.custompush.settings.CustomPushSettings
+import com.custompush.ui.CleanPushRequest
 import com.custompush.ui.CustomPushDialog
 import com.custompush.ui.PushRequest
 import com.custompush.ui.PushResultDialog
@@ -30,6 +34,7 @@ import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
+import git4idea.repo.GitRemote
 import git4idea.repo.GitRepository
 import git4idea.repo.GitRepositoryManager
 import java.awt.Dimension
@@ -201,10 +206,14 @@ class CustomPushAction : AnAction() {
             )
             return
         }
-        val commands = request.stackedPlan?.toCommands(request.options)
-            ?: request.plan.groups.map {
-                PushCommand(branch = it.branch, refspec = it.refspec, commitCount = it.commitCount)
-            }
+        val clean = request.cleanRequest
+        if (clean != null) {
+            startCleanPush(project, repository, remote, request, settings, clean)
+            return
+        }
+        val commands = request.plan.groups.map {
+            PushCommand(branch = it.branch, refspec = it.refspec, commitCount = it.commitCount)
+        }
         ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Pushing commits", true) {
             override fun run(indicator: ProgressIndicator) {
                 val runner = IntelliJGitPushRunner(project, repository, remote, request.options, indicator)
@@ -214,6 +223,84 @@ class CustomPushAction : AnAction() {
                 runCatching { repository.update() }
                 ApplicationManager.getApplication().invokeLater {
                     showResults(project, request.plan, results)
+                }
+            }
+        })
+    }
+
+    /**
+     * Pushes the prepared clean groups serially, then removes the temporary
+     * anchor refs. A group that was not prepared carries a preparation error and
+     * fails without running git; the coordinator keeps its usual stop/continue
+     * behaviour. Anchors are removed regardless of cancellation or failure.
+     */
+    private fun startCleanPush(
+        project: Project,
+        repository: GitRepository,
+        remote: GitRemote,
+        request: PushRequest,
+        settings: CustomPushSettings,
+        clean: CleanPushRequest,
+    ) {
+        val cleanOptions = try {
+            CleanPushOptions.forCleanBranch(request.options, clean.plan.baseBranch)
+        } catch (ex: IllegalArgumentException) {
+            Messages.showErrorDialog(project, ex.message ?: "Invalid clean push options.", "Custom Push")
+            return
+        }
+        val allCommands = clean.preparedGroups.map { prepared ->
+            PushCommand(
+                branch = prepared.group.branch,
+                refspec = (prepared.cleanTip ?: "0".repeat(40)) + ":refs/heads/" + prepared.group.branch,
+                commitCount = prepared.group.commitCount,
+                mergeRequestTarget = clean.plan.baseBranch,
+                cleanTip = prepared.cleanTip,
+                preparationError = if (prepared.status == CleanGroupStatus.READY) {
+                    null
+                } else {
+                    prepared.message.ifBlank { "Clean branch was not prepared (${prepared.status})." }
+                },
+            )
+        }
+        // A conflict is already known before the push. Keep it out of the serial
+        // push list so it cannot stop the other, independent tickets; its group is
+        // still reported as FAILED in the combined result.
+        val commands = allCommands.filter { it.preparationError == null }
+        val branches = clean.preparedGroups.map { it.group.branch }
+        ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Pushing clean branches", true) {
+            override fun run(indicator: ProgressIndicator) {
+                val pushedResults = try {
+                    if (commands.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val pushRunner = IntelliJGitPushRunner(project, repository, remote, cleanOptions, indicator)
+                        val runner = CleanBranchPushRunner(pushRunner)
+                        val coordinator = PushCoordinator(settings.state.continueOnError, runner)
+                        coordinator.execute(commands) { indicator.isCanceled }
+                    }
+                } finally {
+                    runCatching { clean.creator.deleteAllAnchorRefs(branches) }
+                    runCatching { repository.update() }
+                }
+                val pushedByBranch = pushedResults.associateBy { it.command.branch }
+                val results = allCommands.map { command ->
+                    pushedByBranch[command.branch] ?: PushCommandResult(
+                        command = command,
+                        status = PushStatus.FAILED,
+                        exitCode = null,
+                        details = command.preparationError
+                            ?: "Clean branch was not prepared and was not pushed.",
+                    )
+                }
+                ApplicationManager.getApplication().invokeLater {
+                    showResults(project, request.plan, results)
+                }
+            }
+
+            override fun onCancel() {
+                // The task can be cancelled before run() starts; clean the anchors.
+                ApplicationManager.getApplication().executeOnPooledThread {
+                    runCatching { clean.creator.deleteAllAnchorRefs(branches) }
                 }
             }
         })

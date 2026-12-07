@@ -32,7 +32,7 @@ class IntelliJGitPushRunner(
             return PushAttemptResult(PushStatus.CANCELLED, null, "Cancelled before the branch was pushed.")
         }
         val argv = try {
-            (command.options ?: options).toArgv(remote.name, command.refspec)
+            options.toArgv(remote.name, command.refspec)
         } catch (e: IllegalArgumentException) {
             return PushAttemptResult(PushStatus.FAILED, null, e.message ?: "Invalid push arguments.")
         }

@@ -4,6 +4,7 @@ import com.custompush.core.AutoBranchIdentity
 import com.custompush.core.CommitFileChange
 import com.custompush.core.CommitInfo
 import com.intellij.openapi.project.Project
+import git4idea.config.GitExecutableManager
 import git4idea.repo.GitRemote
 import git4idea.repo.GitRepository
 import java.nio.charset.Charset
@@ -116,12 +117,9 @@ class GitGateway(private val project: Project) {
     ): List<CommitInfo> {
         val args = mutableListOf(
             "log",
-            // Children before parents, so a larger index in the list always means
-            // an older commit even when commit dates are skewed (needed by the
-            // stacked-MR ordering).
-            "--topo-order",
             "--no-color",
             "--date=unix",
+            "--topo-order",
             "--format=%H%x1f%h%x1f%an%x1f%ae%x1f%at%x1f%s",
             "--max-count=500",
         )
@@ -366,6 +364,19 @@ class GitGateway(private val project: Project) {
         }
         return result
     }
+
+    // Clean branch building. The creator only creates objects and temporary
+    // anchor refs; it never checks out, stages or rewrites the original branch.
+
+    /** Clean mode needs a local Git executable; WSL/remote env and paths are not supported yet. */
+    fun isLocalGit(): Boolean = GitExecutableManager.getInstance().getExecutable(project).isLocal
+
+    /**
+     * One creator instance is one preparation run. Reuse it for resolveBase,
+     * prepareGroup and cleanup so the run owns its anchor refs.
+     */
+    fun newCleanBranchCreator(repository: GitRepository, remoteName: String): CleanBranchCreator =
+        CleanBranchCreator(cli, Path.of(repository.root.path), remoteName)
 
     private fun repositoryRoot(repository: GitRepository): Path = Path.of(repository.root.path)
 }

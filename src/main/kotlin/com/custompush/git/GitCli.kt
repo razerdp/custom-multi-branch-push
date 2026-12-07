@@ -61,7 +61,22 @@ class GitCli(
         require(maxStderrBytes >= 0) { "maxStderrBytes must not be negative" }
     }
 
-    fun run(workDir: Path, args: List<String>, timeoutMs: Long = DEFAULT_TIMEOUT_MS): GitCliResult {
+    /**
+     * Runs `git` in [workDir].
+     *
+     * [env] is applied over the inherited environment. When it is non-empty the
+     * inherited commit identity variables are removed first, so commands such as
+     * `git commit-tree` use the caller supplied [env] for the author and the
+     * current user's Git identity for the committer, never a stale IDE or CI
+     * environment. An empty [env] keeps the previous inherited behavior.
+     */
+    fun run(
+        workDir: Path,
+        args: List<String>,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        env: Map<String, String> = emptyMap(),
+        stdin: ByteArray? = null,
+    ): GitCliResult {
         val command = try {
             buildCommand(workDir, args)
         } catch (t: Throwable) {
@@ -80,6 +95,13 @@ class GitCli(
                     environment()["GIT_PAGER"] = "cat"
                     environment()["GIT_EDITOR"] = "true"
                     environment()["GIT_OPTIONAL_LOCKS"] = "0"
+                    if (env.isNotEmpty()) {
+                        val environmentVariables = environment()
+                        for (name in COMMIT_IDENTITY_ENV_VARS) {
+                            environmentVariables.remove(name)
+                        }
+                        environmentVariables.putAll(env)
+                    }
                 }
                 .start()
         } catch (t: Throwable) {
@@ -98,6 +120,17 @@ class GitCli(
                 if (read is StreamRead.LimitExceeded) terminateProcessTree(process)
             }
         }, ioExecutor)
+
+        // Always close stdin: a command such as `git commit-tree` with an empty
+        // message otherwise waits forever for EOF. The optional bytes are used
+        // for exact commit messages.
+        runCatching {
+            process.outputStream.use { stream ->
+                if (stdin != null && stdin.isNotEmpty()) {
+                    stream.write(stdin)
+                }
+            }
+        }
 
         val finished = try {
             process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
@@ -250,6 +283,9 @@ class GitCli(
     }
 
     companion object {
+        /** Object id of the empty Git tree, useful for tree building. */
+        const val EMPTY_TREE_OID: String = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
         const val DEFAULT_TIMEOUT_MS: Long = 15_000L
         const val HEAD_TIMEOUT_MS: Long = 5_000L
         const val LIST_TIMEOUT_MS: Long = 10_000L
@@ -258,6 +294,14 @@ class GitCli(
         const val DEFAULT_MAX_OUTPUT_BYTES: Long = 64L * 1024 * 1024
         private const val READ_CHUNK_BYTES = 8 * 1024
         private const val READER_DRAIN_AFTER_KILL_MS = 1_000L
+        private val COMMIT_IDENTITY_ENV_VARS = listOf(
+            "GIT_AUTHOR_NAME",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_DATE",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_DATE",
+        )
         private val ioExecutor: ExecutorService = Executors.newCachedThreadPool { runnable ->
             Thread(runnable, "custom-push-git-io").apply { isDaemon = true }
         }

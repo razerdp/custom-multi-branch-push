@@ -1,10 +1,10 @@
-<h3>1.2.0 — stacked merge requests</h3>
+<h3>1.2.1 — clean branches for ticket MRs (no stacked behavior)</h3>
 
 <ul>
-  <li>New <b>Stacked MRs</b> toggle: groups are pushed oldest to newest, the oldest targets the base branch, and each next group's MR targets the previous group's branch.</li>
-  <li>Each stacked MR gets its own <code>merge_request.target</code>; a global target is overridden while every other push option is preserved.</li>
-  <li>The dialog previews the whole chain (<code>branch -&gt; MR target</code>) before pushing. Branches still keep their ancestors; only the chained targets isolate the diffs.</li>
-  <li>Per-branch results show the MR target. A failed or skipped branch keeps its target, successful branches are never rolled back, and the remaining branches continue when continue-on-error is enabled.</li>
-  <li>Warns when a group is not a contiguous stack segment, so a stacked MR cannot silently include or drop commits that belong to another group.</li>
-  <li>Commit ordering uses <code>git log --topo-order</code>, so stacking follows commit ancestry even with skewed timestamps.</li>
+  <li>Re-released as 1.2.1: main now contains the clean branch implementation and no stacked-MR code or stacked MR targets. The earlier v1.2.0 tag remains a historical stacked release.</li>
+  <li>Prepare clean branches: each ticket's selected commits are replayed from the remote base branch with three-way merges and committed with the original author, date and message — without checkout, worktree or history rewriting.</li>
+  <li>Preview every group with its base, target branch, clean SHA and commit count before pushing. Conflict groups are reported with their paths and are never pushed.</li>
+  <li>Clean pushes run serially per ticket, target the base branch, request a merge request and squash, and keep the original branch and its commits untouched.</li>
+  <li>Clean mode accepts only push-option free-form arguments, refuses tags, rejects merge/root commits, and uses unique anchor refs per run.</li>
+  <li>Per-group push status, anchor-ref cleanup, and no rollback of earlier successful clean pushes.</li>
 </ul>

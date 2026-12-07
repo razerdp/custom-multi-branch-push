@@ -23,15 +23,6 @@ anything is pushed.</p>
   <li><b>Multiple branches in one operation</b> — selected commits are grouped by
       target branch and pushed sequentially with full-SHA refspecs
       (<code>&lt;sha&gt;:refs/heads/&lt;branch&gt;</code>).</li>
-  <li><b>Stacked MRs</b> — push groups oldest to newest and chain their merge request
-      targets: the oldest targets the base branch, each next group targets the previous
-      group's branch. Every MR shows only its own diff while branches keep their
-      ancestry; no worktree, rebase or commit rewriting. The chain is previewed before
-      pushing, and a global <code>merge_request.target</code> is overridden per group
-      while other push options are preserved.</li>
-  <li><b>Per-branch result report</b> — each branch is listed with its MR target and
-      status. A failed or skipped branch keeps its target, successful branches are never
-      rolled back, and the remaining branches continue when continue-on-error is on.</li>
   <li><b>Changed-files tree</b> — the focused commit's files are grouped by directory;
       directories show cumulative counts and files use native VCS status colours/icons.
       The summary counts added, renamed, copied, modified and deleted files separately,
@@ -45,6 +36,11 @@ anything is pushed.</p>
   <li><b>Auto assign</b> — fill targets from the configured rules on demand or when the
       dialog opens. Choose the unmatched-commit behavior and a default branch name; manual
       target edits are preserved.</li>
+  <li><b>Clean branches for ticket MRs</b> — rebuild each ticket's selected commits on
+      top of the base branch with three-way merges, without checkout, worktree or history
+      rewriting. Preview the base, target branch, clean SHA and commit count before
+      pushing; a conflict stops that group and lists its paths. Clean MRs target the base
+      branch, request squash, and contain only the ticket's own commits.</li>
   <li><b>GitLab push options</b> — presets such as
       <code>merge_request.create</code>, <code>merge_request.target=hotfix</code>,
       <code>merge_request.target=formal</code>, <code>ci.skip</code>, plus free-form
@@ -68,6 +64,11 @@ anything is pushed.</p>
 <ul>
   <li>PyCharm 2025.2+ or IntelliJ IDEA 2025.2+ (build 252 through 263.*).</li>
   <li>Git4Idea enabled and a configured Git executable.</li>
+  <li>Git 2.40 or newer for clean branches (<code>git merge-tree --write-tree</code>).</li>
+  <li>An upstream branch and a fetched remote-tracking base (for example
+      <code>origin/master</code>) are required for clean branches.</li>
+  <li>Clean branches currently require a local Git executable; WSL and remote
+      Git interpreters are not supported in 1.2.1.</li>
 </ul>
 
 <h2>Usage</h2>
@@ -76,12 +77,10 @@ anything is pushed.</p>
   <li>Open <b>VCS | Git | Custom Push...</b>.</li>
   <li>Tick the commits to push and browse their changed files.</li>
   <li>Set the target branch for each commit or selected group.</li>
-  <li>Choose push options if needed and press <b>PUSH</b>.</li>
-  <li>Optionally enable <b>Stacked MRs</b> to chain the merge request targets; the
-      summary previews the base branch and every <code>branch -&gt; MR target</code>.</li>
-  <li>Review the confirmation if Git will include ancestor commits (or if a stacked
-      group is not contiguous); the result notification/dialog reports every branch
-      with its MR target.</li>
+  <li>Tick <b>Clean branches (one MR per ticket)</b> to isolate each ticket. Press
+      <b>PUSH</b>, review the clean preview, then confirm.</li>
+  <li>Choose push options if needed. For a normal push, review the confirmation if Git
+      will include ancestor commits. The result notification/dialog reports every branch.</li>
 </ol>
 
 <h2>Privacy</h2>
@@ -111,12 +110,7 @@ configuration.</p>
 <ul>
   <li>逐提交指定目标分支，也支持多选批量设置。</li>
   <li>按目标分支分组，一次操作推送多个分支，refspec 使用完整提交 SHA。</li>
-  <li>Stacked MRs：按提交从旧到新推送，最旧组 MR 指向基线分支，之后每组指向前一组
-      分支；每个 MR 只显示自己组的 diff，分支仍保留祖先。不建 worktree、不 rebase、
-      不改写提交；推送前预览整条链，按组覆盖 <code>merge_request.target</code>，
-      其它 push options 保持不变。</li>
-  <li>逐分支结果：显示每个分支的 MR target 和状态；失败/跳过分支保留 target，成功分支
-      不回滚，开启“失败后继续”时继续推送剩余分支。</li>
+  <li>Clean branch：按单号生成独立分支/MR，预览 clean SHA 后再推送；冲突单号不会推送。</li>
   <li>变更文件树：目录累计文件数，文件使用原生 VCS 状态颜色/图标；摘要分别统计
       added / renamed / copied / modified / deleted，与文件树使用同一状态模型。</li>
   <li>双击文件、Ctrl+D 或 Show Diff 打开原生 diff；选中提交时不会自动计算 diff。</li>
@@ -125,6 +119,10 @@ configuration.</p>
       {shortHash}、{date}，并自动合法化为 Git ref。</li>
   <li>Auto assign：按规则填充目标分支，可设置打开弹窗时自动填；可配置默认分支名与无匹配
       提交的处理方式，手动改过的行不会被覆盖。</li>
+  <li>Clean branch（单号独立 MR）：从 base 分支用三方合并重建每个单号选中的提交，不
+      checkout、不建 worktree、不改写原分支历史；推送前预览 base、目标分支、clean SHA
+      和提交数；冲突会停住该组并列出冲突文件。clean MR 目标为 base 分支、请求 squash，
+      且只包含该单号自己的提交。</li>
   <li>GitLab push options：<code>merge_request.create</code>、
       <code>merge_request.target=hotfix</code>、
       <code>merge_request.target=formal</code>、<code>ci.skip</code> 等。</li>
@@ -137,6 +135,9 @@ configuration.</p>
 </ul>
 
 <p><b>兼容：</b>PyCharm / IntelliJ IDEA 2025.2（build 252）到 2026.3（build 263.*）。</p>
+
+<p><b>Clean branch 需要：</b>Git 2.40+；当前分支配置 upstream，并已 fetch 远端 base
+（例如 origin/master）；当前仅支持本地 Git 可执行文件（WSL/远程 Git 在 1.2.1 不支持该操作）。</p>
 
 <p><b>许可证：</b>MIT。<a href="https://github.com/razerdp/custom-multi-branch-push">源码</a> ·
 <a href="https://github.com/razerdp/custom-multi-branch-push/issues">问题反馈</a> ·

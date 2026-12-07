@@ -19,6 +19,7 @@ out/
 verification-*/
 build/reports/
 build/test-results/
+.playwright-mcp/
 
 # Private reference material (native screenshots, user feedback, internal spec)
 docs/reference/

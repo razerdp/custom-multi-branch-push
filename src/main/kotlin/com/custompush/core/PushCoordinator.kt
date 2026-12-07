@@ -2,14 +2,22 @@ package com.custompush.core
 
 enum class PushStatus { SUCCESS, FAILED, SKIPPED, CANCELLED }
 
+/**
+ * One `git push` to run.
+ *
+ * @param mergeRequestTarget set when the push requests a merge request, so the
+ *        result dialog can show the target branch
+ * @param cleanTip tip of the prepared clean chain for a clean branch push
+ * @param preparationError a clean group that could not be prepared; the push
+ *        fails without running git (see [CleanBranchPushRunner])
+ */
 data class PushCommand(
     val branch: String,
     val refspec: String,
     val commitCount: Int,
-    /** Per-branch options for stacked MRs; null uses the runner's global options. */
-    val options: PushOptions? = null,
-    /** Stacked MR target shown in the result summary. */
     val mergeRequestTarget: String? = null,
+    val cleanTip: String? = null,
+    val preparationError: String? = null,
 )
 
 data class PushAttemptResult(

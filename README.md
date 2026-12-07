@@ -9,7 +9,7 @@ need each ticket to land on its own remote branch, so a merge request does not p
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.2.0**
+- Version: **1.2.1**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -20,17 +20,17 @@ in commits from other tickets.
 
 ## Screenshots
 
-### Commit list and changed-files tree
+### Clean branches
 
-![Main dialog with the changed-files tree](docs/screenshots/01-main-tree.png)
+![Main dialog with clean branches enabled](docs/screenshots/01-clean-mode.png)
+
+### Clean branch preview
+
+![Clean branch preview with base, target, clean SHA and commit count](docs/screenshots/02-clean-preview.png)
 
 ### Native diff opened from the tree
 
 ![Native diff viewer opened from a changed file](docs/screenshots/04-native-diff.png)
-
-### Push options and Stacked MRs
-
-![Push options, the Stacked MRs toggle and the MR chain preview](docs/screenshots/02-options.png)
 
 ### Settings
 
@@ -45,20 +45,6 @@ in commits from other tickets.
 - Group selected commits by target branch and run one `git push` per branch with a
   full-OID refspec (`<sha>:refs/heads/<branch>`).
 - Push different commit groups to different remote branches in one operation.
-- **Stacked MRs** — push the groups oldest to newest and chain their merge request
-  targets: the oldest group targets the base branch, each next group targets the
-  previous group's branch. Every MR then shows only its own group's diff, while
-  each branch keeps its full ancestry. No worktree, rebase or commit rewriting is
-  used. The dialog previews the chain (`branch -> MR target`) before pushing.
-- Each stacked MR gets its own `merge_request.target`; a global target option is
-  overridden while every other push option is preserved. The result summary lists
-  the MR target next to each branch.
-- A failed or skipped branch keeps its MR target, successful branches are never
-  rolled back, and the remaining branches are reported (or continue when
-  continue-on-error is enabled).
-- Warns when a group is not a contiguous stack segment (interleaved groups or
-  unselected commits in between), because that group's MR cannot isolate its
-  commits without rewriting history.
 - Changed-files tree for the focused commit: directories show cumulative file counts,
   files use native IntelliJ VCS status colours/icons (added, renamed, copied, modified, deleted).
 - Double-click a file, press **Ctrl+D**, or use **Show Diff** to open the native
@@ -88,19 +74,25 @@ in commits from other tickets.
   typing (`formal`, `hotfix`, `feature/...`).
 - `Refresh` button, plus automatic refresh when HEAD changes; selected commits and
   target branches are preserved by full commit hash.
-- Explicit warning when Git will include ancestor commits that were not assigned to
-  the target branch. The plugin never claims that a push contains only the ticked
-  commits.
+- **Clean branches** — rebuild each ticket's selected commits on top of the base
+  branch with three-way merges, preview the clean SHA and commit count, and push one
+  clean branch/MR per ticket. No checkout, worktree or history rewrite; the original
+  branch and its commits stay untouched. Conflict groups are reported with their
+  paths and are never pushed. Clean pushes target the base branch and request squash.
+- Explicit warning when a normal push will include ancestor commits that were not
+  assigned to the target branch. The plugin never claims that a normal push contains
+  only the ticked commits; use clean branches to isolate a ticket.
 
 ## Requirements
 
 - PyCharm 2025.2+ or IntelliJ IDEA 2025.2+ with Git4Idea enabled.
 - Git installed and configured; the IDE Git executable setting is respected.
+  Clean branches need Git 2.40+ (`git merge-tree --write-tree`).
 - JDK 21+ only for building from source.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.2.0.zip` from the release.
+1. Download `custom-multi-branch-push-1.2.1.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -121,16 +113,15 @@ JetBrains Marketplace.
    - **Force with lease** — force-with-lease for the selected refspecs.
    - Preset push options, including `Target hotfix` and `Target formal`.
    - **Other options** — free-form Git push arguments.
-6. Optional: tick **Stacked MRs** to chain the merge request targets. The summary
-   line then shows the oldest-to-newest chain, the base branch and each
-   `branch -> MR target`; a global `merge_request.target` option is overridden.
-7. Click **PUSH**. The plugin validates the selection, checks the live HEAD,
-   confirms if ancestor commits will be included (or if the stacked chain has a
-   non-contiguous group), then pushes each target branch sequentially in the
-   background.
+6. Optional: tick **Clean branches (one MR per ticket)**. PUSH prepares a clean
+   commit chain for each ticket from the base branch and opens a preview with the
+   base, target branch, clean SHA and commit count. Review it and confirm to push
+   the ready groups; conflict groups are listed with their paths and are not pushed.
+7. Without clean branches, PUSH confirms if ancestor commits will be included, then
+   pushes each target branch sequentially in the background.
 8. A notification reports success. If a branch fails or is skipped, a result dialog
-   lists the status of every branch with its tip, commit count, MR target, exit
-   code and error output.
+   lists the status of every branch with its tip, commit count, exit code and error
+   output.
 
 ### HEAD changes while the dialog is open
 
@@ -142,33 +133,15 @@ Commits that no longer exist are reported inline and removed from the plan.
 ### Ancestor commits
 
 Git cannot push a commit without its ancestors. If commit B descends from A and the
-target branch does not already contain A, pushing B also sends A. The plugin warns
-before pushing and lists the extra commits. To isolate arbitrary interleaved
-commits, use a rebase/cherry-pick workflow; the plugin does not rewrite history.
+target branch does not already contain A, a normal push of B also sends A. The plugin
+warns before pushing and lists the extra commits.
 
-### Stacked merge requests
-
-**Stacked MRs** solves the common "several tickets on one local branch" case without
-rewriting history:
-
-1. Assign each commit group its own target branch (Auto assign can do this).
-2. Enable **Stacked MRs** and add the usual `merge_request.create` option.
-3. The groups are pushed oldest to newest. The oldest MR targets the base branch
-   (the current branch's upstream, for example `main`/`master`); each next MR
-   targets the previous group's branch.
-
-```
-base (main) <- feature/1 <- feature/2 <- feature/3
-```
-
-Every branch still contains the commits below it, because Git cannot do otherwise.
-The chained MR targets are what isolate each MR's diff: `feature/2 -> feature/1`
-shows only group 2, even though the `feature/2` branch also contains group 1. The
-plugin never creates a worktree, never rebases, and never changes a commit.
-
-If the commits of a group are interleaved with another group, or an unselected
-commit sits between two stack tips, the MR cannot isolate that group. The dialog
-lists the affected commits and asks for confirmation; it does not rewrite history.
+To isolate arbitrary interleaved commits without rewriting history, use **Clean
+branches**: each ticket's commits are replayed from the remote base branch into new
+commits, so the pushed branch contains only that ticket's changes. Clean branches
+need Git 2.40+ for `git merge-tree --write-tree`, an upstream branch, and a fetched
+remote-tracking ref (`origin/<base>`). The plugin still never checks out, creates a
+worktree, stages files or rewrites the original branch.
 
 ## Settings
 
@@ -218,18 +191,29 @@ lists the affected commits and asks for confirmation; it does not rewrite histor
   chooser when the project has multiple repositories; detached HEAD is rejected.
 - The remote is the current branch’s tracking remote (or `origin` / the first
   remote); there is no remote switcher.
-- Without **Stacked MRs**, push options (including `merge_request.target`) apply to
-  every target branch in the operation. With Stacked MRs, only
-  `merge_request.target` is replaced per group; every other option still applies to
-  the whole operation.
-- Stacked MRs do not create clean branches or rewrite commits. Each branch keeps its
-  ancestors; only the MR targets isolate the diffs. A group whose commits are
-  interleaved with another group cannot be isolated this way and is reported before
-  pushing. Clean branch isolation is not part of 1.2.0.
+- Push options apply to every target branch in the operation. Use separate
+  operations if each branch needs a different `merge_request.target`.
 - No automatic fetch. Remote-tracking refs can be stale; force-with-lease may fail
   until you fetch.
-- Multi-branch pushes are sequential and non-atomic. Successful branches are not
-  rolled back; failures/skips are reported per branch.
+- Multi-branch pushes and clean-branch pushes are sequential and non-atomic.
+  Successful branches are not rolled back; failures/skips are reported per branch.
+- Clean branches replay each selected commit with a three-way merge against its
+  first parent. If a ticket depends on another ticket's changes, the affected group
+  stops with a conflict and is not pushed; resolve the dependency and retry. Merge
+  commits and root commits are not supported: a merge's first-parent delta can carry
+  another ticket's commits, so clean mode rejects them instead of claiming isolation.
+- Clean mode uses Git's normal three-way merge. Repository-configured merge drivers and
+  `.gitattributes` are honored by Git; review the clean branch diff before relying on
+  the merge.
+- Clean branch preparation creates objects and temporary anchor refs only. The refs
+  are removed after the push, on cancellation and when HEAD changes; no working-tree
+  file, index entry or original commit is modified. A very large repository can make
+  the per-commit merge slower than a plain push.
+- Clean branches need an upstream branch so the remote base is unambiguous. If the
+  current branch has no upstream, configure one (for example `origin/master`) and
+  try again.
+- Clean branches currently require a local Git executable; WSL and remote Git
+  interpreters are not supported for this operation in 1.2.1.
 - Binary files (NUL bytes) and files larger than 2 MB are not previewed. Text is
   decoded strictly as UTF-8 first, then with platform and GB18030 fallbacks; if it still
   cannot be decoded reliably, the dialog shows a clear message instead of replacing
@@ -240,10 +224,11 @@ lists the affected commits and asks for confirmation; it does not rewrite histor
   `--delete`, `--prune`, `--force` and `--force-with-lease` from bypassing the
   per-commit refspec selection. Use the dedicated checkboxes for force pushes.
 - Merge commits usually have no changed-file list.
-- Auto branch naming is deterministic regex/template logic. It does not use AI and does
-  not guarantee that a group can be pushed independently: if commits from the same group
-  are separated by commits from another group, Git will still carry the intervening
-  commits to the target branch. The dialog warns about this; it never rewrites history.
+- Auto branch naming is deterministic regex/template logic. It does not use AI and
+  does not guarantee that a normal push can isolate a group: if commits from the same
+  group are separated by commits from another group, Git will still carry the
+  intervening commits to the target branch. The dialog warns about this; use clean
+  branches to isolate the ticket without rewriting history.
 - When no pattern matches, "keep the current target" leaves rows exactly as configured.
   Regexes are matched against the commit subject, not the full commit message.
 - WSL and remote Git interpreters are supported through the IDE Git executable
@@ -261,7 +246,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.2.0.zip
+build/distributions/custom-multi-branch-push-1.2.1.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -285,15 +270,14 @@ Run the complete suite with:
 gradlew.bat test
 ```
 
-The suite contains 123 unit/integration tests. It covers commit grouping, refspec
-and push-argument generation, branch-name validation, settings serialization and
-migration, branch filtering, refresh/selection preservation, stacked-MR ordering
-and per-group target options, and real `git push` operations against a temporary
-bare repository (including a failed middle branch and a check that no worktree or
-extra local branch is created). Read-only Git commands are also exercised from a
+The suite contains 142 unit/integration tests. It covers commit grouping, refspec
+and push-argument generation, clean-branch planning and option rewriting,
+merge-tree/commit-tree chains, conflict handling, author/message preservation,
+anchor-ref cleanup, branch-name validation, settings serialization and migration,
+branch filtering, refresh/selection preservation, and real `git push` runs against
+temporary bare repositories. Read-only Git commands are also exercised from a
 background thread with a hard deadline. No real project data is used by the tests.
 
-## Privacy
 
 - The plugin performs local Git reads and the push you explicitly request.
 - It does not send telemetry.
@@ -315,7 +299,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.2.0
+- 版本：1.2.1
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -326,15 +310,6 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 - 逐提交指定目标分支；也可多选后批量设置。
 - 按目标分支分组，每个分支一次 `git push`，refspec 为
   `<完整提交SHA>:refs/heads/<目标分支>`。
-- **Stacked MRs（堆叠 MR）**：按提交从旧到新推送，最旧的组 MR 指向基线分支，
-  之后每个组的 MR 指向前一个组的分支。每个 MR 只显示自己组的 diff，分支本身仍保留
-  全部祖先提交；不创建 worktree、不 rebase、不改写提交。
-- 每个 stacked MR 使用自己的 `merge_request.target`，覆盖全局 target，其它 push
-  options 保持不变；结果窗口逐分支显示 MR target。
-- 失败/跳过的分支保留 MR target，已成功分支不回滚；开启“失败后继续”时继续推送剩余
-  分支并逐条报告。
-- 组内提交与其它组交错（或中间夹着未勾选提交）时会提前警告：这种情况无法在不改写历史
-  的前提下隔离该组。
 - 右侧显示当前焦点提交的变更文件树（目录累计文件数、原生 VCS 状态颜色/图标）。
 - 摘要中的 added / renamed / copied / modified / deleted 与文件树使用同一状态模型，重命名不会计入 added 或 modified。
 - **自动分支名**：纯本地、无 AI/网络。每行一个正则，首个捕获组作为分组 key，第一个匹配的规则生效；
@@ -353,12 +328,23 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 - 目标分支下拉合并远端/本地分支，支持输入过滤；内置 `Target hotfix`、
   `Target formal` 预设。
 - `Refresh` 按钮；HEAD 变化时自动刷新并按 commit hash 保留已选和目标分支。
-- 推送前提示 Git 祖先规则：如果目标分支会带上未勾选的祖先提交，会明确列出并让你确认；
-  也可以开启 Stacked MRs 改为链式 MR target。
+- **Clean branch（单号独立 MR）**：从 base 分支用三方合并重建每个单号选中的提交，
+  推送前预览 base、目标分支、clean SHA 和提交数；某组冲突会停住并列出冲突文件，不会推送。
+  clean 分支目标为 base 分支、请求 squash，只含该单号自己的提交；不 checkout、不建
+  worktree、不改写原分支，原分支和提交保持不变。
+- 普通推送前提示 Git 祖先规则：如果目标分支会带上未勾选的祖先提交，会明确列出并让你确认。
 
 ### 安装
 
 `Settings | Plugins | ⚙ | Install Plugin from Disk...`，选择 ZIP 后重启 IDE。
+
+### Clean branch 用法
+
+1. 勾选要推送的提交，按自动分组或手动设置目标分支。
+2. 勾选 **Clean branches (one MR per ticket)** 后点 **PUSH**。
+3. 在预览里核对每组的 base、目标分支、clean SHA 和提交数；确认后只推送 Ready 的组。
+4. 冲突组会列出冲突文件且不推送；解决依赖后重试。clean 分支需要 Git 2.40+
+   （`git merge-tree --write-tree`）。
 
 ### 构建
 
@@ -368,7 +354,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.2.0.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.2.1.zip`。
 
 ### 已知限制
 
@@ -376,15 +362,20 @@ gradlew.bat clean test build buildPlugin
 - 不自动 fetch；`Force with lease` 可能需要先更新远端跟踪引用。
 - 多分支推送按顺序执行，非原子；成功分支不回滚，失败/跳过会逐条报告。
 - 二进制（含 NUL）或超过 2 MB 的文件不显示文本 diff；非 UTF-8 文本会依次尝试平台编码/GB18030，仍无法可靠解码时显示明确提示，不会静默替换字符。
-- Git 不能只推送中间某个提交而跳过祖先；插件会警告，不会自动改写历史。
-- 不使用 Stacked MRs 时，push options（含 `merge_request.target`）会应用到本次操作的
-  所有目标分支；使用 Stacked MRs 时只按组替换 `merge_request.target`，其它选项仍作用于
-  整个操作。
-- Stacked MRs 不创建 clean branch、不改写提交；分支仍包含祖先，只靠 MR target 隔离
-  diff。组内提交交错时无法隔离，会在推送前提示。1.2.0 不包含 clean branch 功能。
+- Git 不能只推送中间某个提交而跳过祖先；普通推送会警告，不会自动改写历史。
+  Clean branch 通过三方合并重建提交来隔离单号，需要 Git 2.40+；根提交和 merge commit 不支持
+  （merge 的 first-parent diff 可能带入其它单号，插件会拒绝而不是声称已隔离）。
+- Clean mode 使用 Git 常规三方合并；仓库配置的 merge driver 与 `.gitattributes` 由 Git 生效，
+  依赖 clean 结果前请复核分支 diff。
+- Clean branch 准备阶段只创建对象库对象和临时 anchor ref，推送/取消/HEAD 变化后会清理；
+  不改工作区文件、索引或原提交。超大仓库逐个 commit 三方合并可能比普通推送慢。
+- Clean branch 需要当前分支配置 upstream（例如 `origin/master`）来确定远端 base，
+  并且需要已 fetch 的远端跟踪引用；没有 upstream 或 `origin/<base>` 时请先配置/fetch 再重试。
+- Clean branch 当前只支持本地 Git 可执行文件；WSL 和远程 Git 解释器在 1.2.1 中不支持该操作。
+- push options 会应用到本次操作的所有目标分支。
 - 不自动提交、不自动推送、不修改全局 Git 配置。
-- 自动分组是确定性的正则/模板逻辑，不使用 AI；同组提交中间夹着其它组提交时，Git 仍会把中间
-  提交带到目标分支，弹窗会警告，但不会改写历史。
+- 自动分组是确定性的正则/模板逻辑，不使用 AI；同组提交中间夹着其它组提交时，普通推送
+  仍会把中间提交带到目标分支，弹窗会警告；需要单号隔离时请用 Clean branch，不改写历史。
 - 无匹配时选择“保持当前目标”不会改动任何行；正则匹配的是 commit subject，不是完整提交信息。
 
 ### 许可

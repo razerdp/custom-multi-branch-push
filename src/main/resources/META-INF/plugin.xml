@@ -1,16 +1,16 @@
 <idea-plugin>
     <id>com.custompush.multibranch</id>
     <name>Custom Multi-Branch Push</name>
+    <version>1.2.1</version>
     <vendor url="https://github.com/razerdp">razerdp</vendor>
 
     <description><![CDATA[
     <p>A Git push dialog for PyCharm and IntelliJ IDEA that lists unpushed commits,
     lets you select individual commits and assign each commit (or group) to a
-    different remote branch, browses the changed files of each commit in a status
-    tree, opens the native diff by double-click or Ctrl+D, and supports GitLab-style
-    push options stored in IDE settings. Stacked MRs can chain each merge request
-    target to the previous branch, so stacked groups are pushed oldest to newest
-    while every MR shows only its own diff.</p>
+    different remote branch, builds a clean branch from the base with only one
+    ticket's commits, browses the changed files of each commit in a status tree,
+    opens the native diff by double-click or Ctrl+D, and supports GitLab-style
+    push options stored in IDE settings.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

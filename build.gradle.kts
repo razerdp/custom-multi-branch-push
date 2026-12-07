@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.2.0"
+version = "1.2.1"
 
 repositories {
     mavenCentral()
@@ -44,21 +44,21 @@ intellijPlatform {
         description = """
             <p>A Git push dialog for PyCharm and IntelliJ IDEA that lists unpushed commits,
             lets you select individual commits and assign each commit (or group) to a
-            different remote branch, browses the changed files of each commit in a status
-            tree, opens the native diff by double-click or Ctrl+D, and supports GitLab-style
-            push options stored in IDE settings. Stacked MRs chain each merge request target
-            to the previous branch, so stacked groups are pushed oldest to newest while every
-            MR shows only its own diff.</p>
+            different remote branch, builds a clean branch from the base with only one
+            ticket's commits, browses the changed files of each commit in a status tree,
+            opens the native diff by double-click or Ctrl+D, and supports GitLab-style
+            push options stored in IDE settings.</p>
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.2.0 — stacked merge requests</b></p>
+            <p><b>1.2.1 — clean branches for ticket MRs</b></p>
             <ul>
-              <li>New <b>Stacked MRs</b> toggle: groups are pushed oldest to newest, the oldest targets the base branch, and each next MR targets the previous group's branch.</li>
-              <li>Each stacked MR gets its own <code>merge_request.target</code>, overriding a global target while keeping every other push option.</li>
-              <li>The dialog previews the full MR chain before pushing; branches still keep their ancestors, only the MR targets isolate the diffs.</li>
-              <li>Per-branch results show the MR target. A failed or skipped branch keeps its target, successful branches are never rolled back, and the remaining branches are reported (or continued when enabled).</li>
-              <li>Warns when a group is not a contiguous stack segment, so a stacked MR cannot silently hide commits that belong to another group.</li>
+              <li>Re-released as 1.2.1: main now contains the clean branch implementation and no StackedPushPlan/stacked-MR behavior. The v1.2.0 tag remains a historical stacked release.</li>
+              <li>Prepare clean branches: each ticket's selected commits are replayed from the base branch with three-way merges and committed with the original author and message, without checkout, worktree or history rewriting.</li>
+              <li>Preview every group with its base, target branch, clean SHA and commit count before pushing; conflict groups are reported with their paths and are never pushed.</li>
+              <li>Clean pushes are serial per ticket, target the base branch, request a merge request and squash, and keep the original branch and its commits untouched.</li>
+              <li>Clean mode accepts only push-option free-form arguments, refuses tags, rejects merge/root commits, and uses unique anchor refs per run.</li>
+              <li>Per-group push status and anchor-ref cleanup; a failed group does not roll back earlier pushes.</li>
             </ul>
         """.trimIndent()
 
