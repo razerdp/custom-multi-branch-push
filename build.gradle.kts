@@ -32,6 +32,10 @@ kotlin {
 intellijPlatform {
     buildSearchableOptions = false
 
+    publishing {
+        token = providers.gradleProperty("intellijPlatformPublishingToken")
+    }
+
     pluginConfiguration {
         id = "com.custompush.multibranch"
         name = "Custom Multi-Branch Push"

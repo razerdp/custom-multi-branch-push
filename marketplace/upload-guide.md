@@ -121,16 +121,28 @@ new build while the first one is in review unless requested by the review team.
 
 ## Later releases (Gradle publish)
 
-After the first publication, configure a Marketplace token locally (never commit
-it) and use the Gradle task:
+After the first publication, create a Marketplace token at
+<https://plugins.jetbrains.com/author/me/tokens>. Never commit the token or put it
+in `gradle.properties`; keep the repository value empty.
+
+Use either an environment-style Gradle property:
 
 ```bat
-set PUBLISH_TOKEN=***
+set ORG_GRADLE_PROJECT_intellijPlatformPublishingToken=***
 gradlew.bat publishPlugin
 ```
 
-The token is generated in the JetBrains Account / Marketplace vendor console and
-must be stored outside the repository. Keep using the same plugin ID and vendor ID.
+or pass it on the command line:
+
+```bat
+gradlew.bat publishPlugin -PintellijPlatformPublishingToken=***
+```
+
+The Gradle 2.x `publishPlugin` task builds and signs the plugin, then uploads the
+signed ZIP. The signing environment variables from the next section must be set.
+The first publication still requires the manual vendor-console steps; every
+update submitted with `publishPlugin` also goes through JetBrains review. Do not
+upload while the current submission is still in review.
 
 ## Signing
 
