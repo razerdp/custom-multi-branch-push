@@ -9,7 +9,7 @@ need each ticket to land on its own remote branch, so a merge request does not p
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.0.4**
+- Version: **1.0.5**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -72,7 +72,7 @@ in commits from other tickets.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.0.4.zip` from the release.
+1. Download `custom-multi-branch-push-1.0.5.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -168,8 +168,10 @@ commits, use a rebase/cherry-pick workflow; the plugin does not rewrite history.
   until you fetch.
 - Multi-branch pushes are sequential and non-atomic. Successful branches are not
   rolled back; failures/skips are reported per branch.
-- Binary files and files larger than 2 MB are not previewed. Git output is decoded
-  as UTF-8; files in another encoding may display incorrectly.
+- Binary files (NUL bytes) and files larger than 2 MB are not previewed. Text is
+  decoded strictly as UTF-8 first, then with platform and GB18030 fallbacks; if it still
+  cannot be decoded reliably, the dialog shows a clear message instead of replacing
+  characters.
 - No automatic commit or push, no changes to global Git configuration, no history
   rewriting.
 - Push options in **Other options** are validated to prevent `--all`, `--mirror`,
@@ -191,7 +193,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.0.4.zip
+build/distributions/custom-multi-branch-push-1.0.5.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -215,7 +217,7 @@ Run the complete suite with:
 gradlew.bat test
 ```
 
-The suite contains 75 unit/integration tests. It covers commit grouping, refspec
+The suite contains 90 unit/integration tests. It covers commit grouping, refspec
 and push-argument generation, branch-name validation, settings serialization and
 migration, branch filtering, refresh/selection preservation, and a real
 `git push` against a temporary bare repository. Read-only Git commands are also
@@ -243,7 +245,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.0.4
+- 版本：1.0.5
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -277,14 +279,14 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.0.4.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.0.5.zip`。
 
 ### 已知限制
 
 - 一次只操作一个仓库、当前检出的分支和当前分支跟踪的远端。
 - 不自动 fetch；`Force with lease` 可能需要先更新远端跟踪引用。
 - 多分支推送按顺序执行，非原子；成功分支不回滚，失败/跳过会逐条报告。
-- 二进制或超过 2 MB 的文件不显示文本 diff；非 UTF-8 文件可能显示乱码。
+- 二进制（含 NUL）或超过 2 MB 的文件不显示文本 diff；非 UTF-8 文本会依次尝试平台编码/GB18030，仍无法可靠解码时显示明确提示，不会静默替换字符。
 - Git 不能只推送中间某个提交而跳过祖先；插件会警告，不会自动改写历史。
 - push options 会应用到本次操作的所有目标分支。
 - 不自动提交、不自动推送、不修改全局 Git 配置。

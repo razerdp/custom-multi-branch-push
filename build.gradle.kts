@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.0.4"
+version = "1.0.5"
 
 repositories {
     mavenCentral()
@@ -50,12 +50,12 @@ intellijPlatform {
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.0.4 — accurate changed-file summary</b></p>
+            <p><b>1.0.5 — reliability fixes</b></p>
             <ul>
-              <li>Renamed and copied files now have their own summary counters instead of sharing another category.</li>
-              <li>The summary and the file tree use the same status categories, so the totals always match the visible files.</li>
-              <li>Includes the 1.0.3 changed-files tree, directory counts and native diff on double-click or Ctrl+D.</li>
-              <li>Per-commit target branches, multi-branch pushes, push options, settings, refresh and HEAD-change handling remain.</li>
+              <li>PUSH now validates HEAD on a background thread; the dialog stays responsive and duplicate clicks are ignored.</li>
+              <li>Git stdout/stderr are capped at 64 MiB per stream; oversized output terminates the process with a clear error.</li>
+              <li>File content is decoded strictly with GB18030/platform fallbacks; binary or undecodable files show a clear message instead of replacement characters.</li>
+              <li>Per-commit target branches, multi-branch pushes, push options, settings and the changed-files tree remain.</li>
             </ul>
         """.trimIndent()
 

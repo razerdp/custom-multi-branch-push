@@ -1,4 +1,4 @@
-# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.0.4
+# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.0.5
 
 This guide is for the first public release. **Do not publish or upload until the
 owner has reviewed the signed ZIP and the listing text.** No secrets belong in this
@@ -36,7 +36,7 @@ Notes:
 | --- | --- |
 | Plugin ID | `com.custompush.multibranch` |
 | Name | Custom Multi-Branch Push |
-| Version | 1.0.4 |
+| Version | 1.0.5 |
 | License | MIT |
 | Vendor | `razerdp` |
 | Supported IDEs | 2025.2 (252) through 2026.3 (263.*) |
@@ -52,7 +52,7 @@ publication.
 - **Tagline / short description:** Push selected commits to different remote
   branches in one Git push flow.
 - **Description:** use `marketplace/description.html`.
-- **Change notes for 1.0.4:** use `marketplace/change-notes.html`.
+- **Change notes for 1.0.5:** use `marketplace/change-notes.html`.
 - **Category:** Version Control.
 - **Tags:** git, push, branches, merge request, gitlab, vcs.
 - **License:** MIT.
@@ -95,22 +95,23 @@ mouse or keyboard automation was used.
 
 ## Release status
 
-**1.0.2 is currently under JetBrains review.** Do not replace or update that
-submission while it is in review. The 1.0.3 source and tag are already on GitHub;
-1.0.4 source/tag is prepared locally. Upload 1.0.4 only after the 1.0.2 review is
-complete and the owner explicitly approves the next release. The 1.0.2 and 1.0.3
+**1.0.2 is live on the Marketplace.** **1.0.4 is submitted for review
+(hasUnapprovedUpdate = true).** Do not replace or update the 1.0.4 submission
+while it is in review. 1.0.3 and 1.0.4 source/tags are already on GitHub; 1.0.5
+is the next release candidate. Upload 1.0.5 only after the 1.0.4 review is complete
+and the owner explicitly approves the next release. The 1.0.2, 1.0.3 and 1.0.4
 signed/unsigned ZIPs are preserved locally and must not be deleted.
 
 ## First upload (manual)
 
-The first version (1.0.2) was submitted manually. For the subsequent 1.0.4
-release, use the Marketplace console or the Gradle task below after 1.0.2 is
+The first version (1.0.2) was submitted manually. For the subsequent 1.0.5
+release, use the Marketplace console or the Gradle task below after 1.0.4 is
 approved:
 
 1. Sign in at <https://plugins.jetbrains.com/> with the vendor account.
 2. Open **Upload plugin** in the vendor console.
 3. Upload the **signed** ZIP:
-   `build/distributions/custom-multi-branch-push-1.0.4-signed.zip`
+   `build/distributions/custom-multi-branch-push-1.0.5-signed.zip`
 4. Paste the listing content and change notes from this directory.
 5. Add the screenshots and verify the icons render in both light and dark themes.
 6. Select **free** / **non-trader**, MIT license, public source and issue links.
@@ -173,7 +174,7 @@ The repository `.gitignore` excludes `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`
       content in the repository, README, marketplace text or screenshots.
 - [ ] No API key, token, password, private key or certificate is tracked.
 - [ ] README links point to <https://github.com/razerdp/custom-multi-branch-push>.
-- [ ] Icons and three 1280×800 screenshots look correct in both themes.
+- [ ] Icons and four 1280×800 screenshots look correct in both themes.
 - [ ] Owner explicitly approves the first upload.
 
 ## Remaining placeholders

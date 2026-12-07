@@ -3,6 +3,8 @@ package com.custompush.git
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.charset.Charset
+import java.nio.charset.StandardCharsets
 
 class GitOutputParserTest {
 
@@ -78,6 +80,32 @@ class GitOutputParserTest {
         val stdout = "A" + 0.toChar() + weirdPath + 0.toChar()
         val files = GitOutputParser.parseNameStatus(stdout)
         assertEquals(weirdPath, files.single().path)
+    }
+
+    @Test
+    fun rawNameStatusKeepsBlobIdsAndDecodesEachPathIndependently() {
+        val gb18030 = Charset.forName("GB18030")
+        val oldOid = "a".repeat(40)
+        val newOid = "b".repeat(40)
+        val nul = byteArrayOf(0)
+        val utf8Path = "docs/café.txt"
+        val gbkPath = "docs/中文.txt"
+        val bytes = ":100644 100644 $oldOid $newOid M".toByteArray(StandardCharsets.US_ASCII) + nul +
+            utf8Path.toByteArray(StandardCharsets.UTF_8) + nul +
+            ":100644 100644 $oldOid $newOid R100".toByteArray(StandardCharsets.US_ASCII) + nul +
+            "docs/old café.txt".toByteArray(StandardCharsets.UTF_8) + nul +
+            gbkPath.toByteArray(gb18030) + nul
+
+        val files = GitOutputParser.parseRawNameStatus(bytes, "test")
+        assertEquals(2, files.size)
+        assertEquals(utf8Path, files[0].path)
+        assertEquals(oldOid, files[0].oldOid)
+        assertEquals(newOid, files[0].newOid)
+        assertEquals('R', files[1].status)
+        assertEquals(gbkPath, files[1].path)
+        assertEquals("docs/old café.txt", files[1].oldPath)
+        assertEquals(oldOid, files[1].oldOid)
+        assertEquals(newOid, files[1].newOid)
     }
 
     @Test

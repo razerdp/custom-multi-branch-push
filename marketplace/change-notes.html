@@ -1,7 +1,7 @@
-<h3>1.0.4 — accurate changed-file summary</h3>
+<h3>1.0.5 — reliability fixes</h3>
 
 <ul>
-  <li>Renamed and copied files are now counted separately in the summary.</li>
-  <li>The summary categories and the file-tree labels use the same status model, so the counts always match the visible files.</li>
-  <li>Includes the 1.0.3 changed-files tree: cumulative directory counts, native VCS colours/icons, and native diff on double-click or Ctrl+D.</li>
+  <li>PUSH validates HEAD in the background; the dialog stays responsive and duplicate clicks are ignored.</li>
+  <li>Git output is capped at 64 MiB per stream; oversized output is terminated with a clear error.</li>
+  <li>File content is decoded strictly with GB18030/platform fallbacks; binary or undecodable files show a clear message instead of replacement characters.</li>
 </ul>

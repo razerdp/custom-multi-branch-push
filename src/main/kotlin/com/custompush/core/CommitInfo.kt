@@ -21,11 +21,15 @@ data class CommitInfo(
  * @param path new path (the only path for non-rename entries)
  * @param oldPath non-null only for renames/copies
  * @param status one of A, M, D, R, C, T
+ * @param oldOid blob id of the old side when available (null for added files)
+ * @param newOid blob id of the new side when available (null for deleted files)
  */
 data class CommitFileChange(
     val path: String,
     val oldPath: String?,
     val status: Char,
+    val oldOid: String? = null,
+    val newOid: String? = null,
 ) {
     val statusLabel: String
         get() = when (status) {

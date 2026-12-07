@@ -1,10 +1,12 @@
 package com.custompush.ui
 
+import com.custompush.core.BackgroundHeadCheck
 import com.custompush.core.BranchName
 import com.custompush.core.PushOptions
 import com.custompush.core.PushPlan
 import com.custompush.core.PushPlanBuilder
 import com.custompush.git.GitGateway
+import com.custompush.git.LiveHeadState
 import com.custompush.git.GitSnapshot
 import com.custompush.settings.CustomPushSettings
 import com.intellij.openapi.application.ApplicationManager
@@ -36,6 +38,7 @@ import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JTable
+import java.util.concurrent.Executor
 import javax.swing.ListSelectionModel
 import javax.swing.table.DefaultTableCellRenderer
 
@@ -78,6 +81,12 @@ class CustomPushDialog(
         addActionListener { refreshSnapshot() }
     }
     private var refreshing = false
+    private var headCheckInProgress = false
+    private val headCheck = BackgroundHeadCheck<LiveHeadState>(
+        executor = Executor { runnable -> ApplicationManager.getApplication().executeOnPooledThread(runnable) },
+        uiDispatch = { runnable -> ApplicationManager.getApplication().invokeLater(runnable, ModalityState.any()) },
+        readHead = { gateway.readHeadState(repository) },
+    )
     private val tagsCheck = JBCheckBox("Push tags").apply {
         isSelected = settings.state.pushTagsByDefault
     }
@@ -128,6 +137,7 @@ class CustomPushDialog(
     }
 
     override fun doOKAction() {
+        if (headCheckInProgress) return
         if (refreshing) {
             setStatus("Please wait for the commit list refresh to finish.", warning = false)
             return
@@ -162,17 +172,7 @@ class CustomPushDialog(
             return
         }
 
-        val currentHead = gateway.readHeadOid(repository)
-        if (currentHead == null) {
-            showError("Cannot read HEAD for the current branch. Check the Git repository and try again.")
-            return
-        }
-        if (currentHead != snapshot.headOid) {
-            // Never push a plan built against an old HEAD. Refresh in place and
-            // ask the user to review the rebuilt list before pressing PUSH again.
-            refreshSnapshot(fromPush = true)
-            return
-        }
+        val options = buildOptions(showError = true) ?: return
 
         if (plan.warnings.isNotEmpty()) {
             val message = buildString {
@@ -191,23 +191,69 @@ class CustomPushDialog(
             if (answer != Messages.YES) return
         }
 
-        val options = try {
-            PushOptions.fromUi(
-                pushTags = tagsCheck.isSelected,
-                runHooks = hooksCheck.isSelected,
-                forceWithLease = forceCheck.isSelected,
-                pushOptionValues = presetChecks.filter { it.second.isSelected }.map { it.first },
-                otherOptionsText = otherOptionsField.text,
-            )
-        } catch (ex: IllegalArgumentException) {
-            showError(ex.message ?: "Invalid push options.")
-            return
-        }
-        // Only the free-form text is saved by the dialog; presets belong to settings.
-        settings.state.lastOtherOptions = otherOptionsField.text
+        startHeadCheck(plan, options)
+    }
 
-        pushRequest = PushRequest(plan, options)
-        super.doOKAction()
+    private fun buildOptions(showError: Boolean): PushOptions? = try {
+        PushOptions.fromUi(
+            pushTags = tagsCheck.isSelected,
+            runHooks = hooksCheck.isSelected,
+            forceWithLease = forceCheck.isSelected,
+            pushOptionValues = presetChecks.filter { it.second.isSelected }.map { it.first },
+            otherOptionsText = otherOptionsField.text,
+        )
+    } catch (ex: IllegalArgumentException) {
+        if (showError) showError(ex.message ?: "Invalid push options.")
+        null
+    }
+
+    private fun startHeadCheck(plan: PushPlan, options: PushOptions) {
+        headCheckInProgress = true
+        refreshButton.isEnabled = false
+        setOKActionEnabled(false)
+        setStatus("Checking HEAD...", warning = false)
+        val expected = LiveHeadState(snapshot.currentBranch, snapshot.headOid)
+        headCheck.start { live ->
+            if (isDisposed) return@start
+            headCheckInProgress = false
+            if (live == null) {
+                refreshButton.isEnabled = true
+                setStatus("Cannot read HEAD for the current branch.", warning = true)
+                setOKActionEnabled(tableModel.rows.isNotEmpty())
+                showError("Cannot read HEAD for the current branch. Check the Git repository and try again.")
+                return@start
+            }
+            if (live.branch != expected.branch || live.oid != expected.oid) {
+                refreshSnapshot(fromPush = true)
+                return@start
+            }
+            if (refreshing) {
+                setStatus("Please wait for the commit list refresh to finish.", warning = false)
+                return@start
+            }
+
+            // The user can still edit the dialog while Git checks HEAD. Never
+            // push a request that differs from the one the user confirmed.
+            val currentPlan = PushPlanBuilder.build(
+                snapshot.commits,
+                tableModel.selectedHashes(),
+                tableModel.targetByHash(),
+                snapshot.defaultRemote,
+                snapshot.defaultTargetBranch,
+            )
+            val currentOptions = buildOptions(showError = false)
+            if (currentPlan != plan || currentOptions != options) {
+                refreshButton.isEnabled = true
+                setOKActionEnabled(tableModel.rows.isNotEmpty())
+                setStatus("The dialog changed while HEAD was being checked. Review the list and press PUSH again.", warning = true)
+                return@start
+            }
+
+            setStatus("", warning = false)
+            setOKActionEnabled(tableModel.rows.isNotEmpty())
+            pushRequest = PushRequest(plan, options)
+            super.doOKAction()
+        }
     }
 
     private fun configureTable() {
@@ -447,6 +493,7 @@ class CustomPushDialog(
         ApplicationManager.getApplication().executeOnPooledThread {
             val result = runCatching { gateway.loadSnapshot(repository) }
             ApplicationManager.getApplication().invokeLater({
+                if (isDisposed) return@invokeLater
                 refreshing = false
                 refreshButton.isEnabled = true
                 val refreshed = result.getOrNull()

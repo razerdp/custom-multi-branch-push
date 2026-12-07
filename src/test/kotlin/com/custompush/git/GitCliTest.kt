@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Before
 import org.junit.Test
+import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -93,6 +94,24 @@ class GitCliTest {
     }
 
     @Test
+    fun diffTreeRawExposesBlobIdsForDiffLookup() {
+        val cli = GitCli(null, "git")
+        val root = cli.run(tempDir, listOf("rev-list", "--max-parents=0", "HEAD"), 10_000)
+            .stdout.trim()
+        val result = cli.run(
+            tempDir,
+            listOf("diff-tree", "--root", "--no-commit-id", "--raw", "-z", "--no-abbrev", "-r", "-M", "-C", root),
+            10_000,
+        )
+        assertEquals(0, result.exitCode)
+        val files = GitOutputParser.parseRawNameStatus(result.stdoutBytes, "test")
+        val hello = files.single { it.path == "hello.txt" }
+        assertEquals('A', hello.status)
+        assertEquals(null, hello.oldOid)
+        assertTrue(hello.newOid != null && hello.newOid!!.matches(Regex("[0-9a-f]{40,64}")))
+    }
+
+    @Test
     fun readsRevParseAndFileContent() {
         val cli = GitCli(null, "git")
         val head = cli.run(tempDir, listOf("rev-parse", "HEAD"), 10_000)
@@ -102,6 +121,62 @@ class GitCliTest {
         val content = cli.run(tempDir, listOf("show", "HEAD:hello.txt"), 10_000)
         assertEquals(0, content.exitCode)
         assertTrue(content.stdout.contains("hello"))
+    }
+
+    @Test
+    fun normalOutputStaysBelowTheConfiguredLimit() {
+        val cli = GitCli(null, "git", maxStdoutBytes = 1024)
+        val result = cli.run(tempDir, listOf("show", "HEAD:hello.txt"), 10_000)
+        assertEquals(0, result.exitCode)
+        assertFalse(result.outputLimitExceeded)
+        assertTrue(result.stdout.contains("hello"))
+    }
+
+    @Test
+    fun oversizedStdoutIsTerminatedWithAClearError() {
+        Files.writeString(
+            tempDir.resolve("large.txt"),
+            "x".repeat(16 * 1024),
+            StandardCharsets.UTF_8,
+        )
+        runGit(tempDir, "add", ".")
+        runGit(tempDir, "commit", "-m", "large file")
+        val cli = GitCli(null, "git", maxStdoutBytes = 128)
+        val result = cli.run(tempDir, listOf("show", "HEAD:large.txt"), 10_000)
+
+        assertTrue(result.outputLimitExceeded)
+        assertFalse(result.timedOut)
+        assertTrue(result.stderr.contains("stdout"))
+        assertTrue(result.stderr.contains("limit"))
+        assertTrue(result.stdout.isEmpty())
+    }
+
+    @Test
+    fun oversizedStderrIsTerminatedAndNamesTheStream() {
+        val cli = GitCli(null, "git", maxStderrBytes = 8)
+        val result = cli.run(tempDir, listOf("rev-parse", "--verify", "missing-revision"), 10_000)
+
+        assertTrue(result.outputLimitExceeded)
+        assertFalse(result.timedOut)
+        assertTrue(result.stderr.contains("stderr"))
+        assertTrue(result.stderr.contains("limit"))
+    }
+
+    @Test
+    fun readsGb18030FileBytesAndDecodesWithoutReplacementCharacters() {
+        val gb18030 = Charset.forName("GB18030")
+        val text = "中文内容\n第二行\n"
+        Files.write(tempDir.resolve("gbk.txt"), text.toByteArray(gb18030))
+        runGit(tempDir, "add", ".")
+        runGit(tempDir, "commit", "-m", "gbk file")
+
+        val cli = GitCli(null, "git")
+        val result = cli.run(tempDir, listOf("show", "HEAD:gbk.txt"), 10_000)
+        assertEquals(0, result.exitCode)
+        val decoded = GitTextDecoder.decode(result.stdoutBytes, "File HEAD:gbk.txt")
+        assertTrue(decoded is DecodedText.Text)
+        assertEquals(text, (decoded as DecodedText.Text).text)
+        assertEquals(gb18030, decoded.charset)
     }
 
     private fun runGit(directory: Path, vararg args: String) {

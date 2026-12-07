@@ -1,7 +1,9 @@
 package com.custompush.git
 
+import com.custompush.core.ChangeStatus
 import com.custompush.core.CommitFileChange
 import com.custompush.core.CommitInfo
+import java.nio.charset.StandardCharsets
 
 /** Pure parsers for the machine formats used by GitGateway. */
 object GitOutputParser {
@@ -38,6 +40,87 @@ object GitOutputParser {
         } else {
             stdout.lineSequence().mapNotNull { parseFileLine(it) }.distinct().toList()
         }
+
+    /**
+     * Parses `git diff-tree --raw -z --no-abbrev` bytes.
+     *
+     * Each path is decoded on its own; a GB18030 path therefore cannot force an
+     * unrelated UTF-8 path through the wrong decoder. Blob ids are retained so
+     * the diff viewer can read content without passing a display name back to Git.
+     */
+    fun parseRawNameStatus(bytes: ByteArray, context: String): List<CommitFileChange> {
+        val tokens = nulTokens(bytes)
+        val files = mutableListOf<CommitFileChange>()
+        var index = 0
+        while (index < tokens.size) {
+            val token = tokens[index]
+            if (token.isEmpty() || token[0] != ':'.code.toByte()) {
+                index++
+                continue
+            }
+            val meta = String(token, StandardCharsets.US_ASCII)
+            val parts = meta.split(' ')
+            if (parts.size < 5) {
+                index++
+                continue
+            }
+            val oldOid = oidOrNull(parts[2])
+            val newOid = oidOrNull(parts[3])
+            val status = parts[4].firstOrNull()
+            if (status == null || !ChangeStatus.isFileStatusLetter(status)) {
+                index++
+                continue
+            }
+            if (status == 'R' || status == 'C') {
+                val oldPathBytes = tokens.getOrNull(index + 1) ?: break
+                val newPathBytes = tokens.getOrNull(index + 2) ?: break
+                val oldPath = decodePath(oldPathBytes, "$context (old path)", files.size)
+                val newPath = decodePath(newPathBytes, "$context (new path)", files.size)
+                files += CommitFileChange(
+                    path = newPath,
+                    oldPath = oldPath,
+                    status = status,
+                    oldOid = oldOid,
+                    newOid = newOid,
+                )
+                index += 3
+            } else {
+                val pathBytes = tokens.getOrNull(index + 1) ?: break
+                val path = decodePath(pathBytes, "$context (path)", files.size)
+                files += CommitFileChange(
+                    path = path,
+                    oldPath = null,
+                    status = status,
+                    oldOid = oldOid,
+                    newOid = newOid,
+                )
+                index += 2
+            }
+        }
+        return files.distinct()
+    }
+
+    private fun nulTokens(bytes: ByteArray): List<ByteArray> {
+        val tokens = mutableListOf<ByteArray>()
+        var start = 0
+        for (i in bytes.indices) {
+            if (bytes[i] == 0.toByte()) {
+                if (i > start) tokens += bytes.copyOfRange(start, i)
+                start = i + 1
+            }
+        }
+        if (start < bytes.size) tokens += bytes.copyOfRange(start, bytes.size)
+        return tokens
+    }
+
+    private fun decodePath(bytes: ByteArray, context: String, index: Int): String =
+        when (val decoded = GitTextDecoder.decode(bytes, context)) {
+            is DecodedText.Text -> decoded.text
+            is DecodedText.Unavailable -> "<undecodable path ${index + 1}>"
+        }
+
+    private fun oidOrNull(value: String): String? =
+        value.takeIf { it.isNotBlank() && it.any { ch -> ch != '0' } }
 
     private fun parseNameStatusZ(stdout: String): List<CommitFileChange> {
         val tokens = stdout.split('\u0000')

@@ -4,6 +4,28 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.0.5] - 2026-12-07
+
+### Fixed
+
+- HEAD validation on PUSH now runs on a background thread. PUSH is disabled while
+  the check is in progress, duplicate clicks are ignored, failures show a clear
+  error, and a moved HEAD refreshes the commit list instead of pushing a stale plan.
+- Git stdout and stderr are read through a configurable hard cap (64 MiB per stream
+  by default). Oversized output terminates the Git process and returns a readable
+  error instead of growing the IDE heap without limit.
+- File content is decoded strictly: UTF-8 first, then the platform charset and
+  GB18030. Binary content (NUL bytes) or bytes that cannot be decoded reliably are
+  reported with a clear message instead of being silently replaced with U+FFFD.
+- Changed-file lists use the same strict decoding path (NUL-separated `-z` records
+  remain supported).
+
+### Tests
+
+- Added executor-based tests proving the slow HEAD check never runs on the EDT and
+  does not block the caller, plus limit tests for stdout/stderr and decoding tests
+  for UTF-8, GB18030, Western text, binary and invalid bytes.
+
 ## [1.0.4] - 2026-12-04
 
 ### Fixed

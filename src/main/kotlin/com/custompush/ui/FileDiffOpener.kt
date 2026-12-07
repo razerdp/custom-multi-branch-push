@@ -17,6 +17,7 @@ import com.intellij.openapi.fileTypes.PlainTextFileType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import git4idea.repo.GitRepository
+import java.nio.charset.StandardCharsets
 
 /** Opens the native IntelliJ diff viewer for one changed file of a commit. */
 class FileDiffOpener(
@@ -29,17 +30,27 @@ class FileDiffOpener(
             val oldContent = if (change.status == 'A') {
                 FileContentResult.Text("")
             } else {
-                gateway.readFileContent(
-                    repository,
-                    "${commit.hash}^",
-                    change.oldPath ?: change.path,
-                    missingAsEmpty = true,
-                )
+                val oid = change.oldOid
+                if (oid != null) {
+                    gateway.readFileContentByOid(repository, oid)
+                } else {
+                    gateway.readFileContent(
+                        repository,
+                        "${commit.hash}^",
+                        change.oldPath ?: change.path,
+                        missingAsEmpty = true,
+                    )
+                }
             }
             val newContent = if (change.status == 'D') {
                 FileContentResult.Text("")
             } else {
-                gateway.readFileContent(repository, commit.hash, change.path)
+                val oid = change.newOid
+                if (oid != null) {
+                    gateway.readFileContentByOid(repository, oid)
+                } else {
+                    gateway.readFileContent(repository, commit.hash, change.path)
+                }
             }
             ApplicationManager.getApplication().invokeLater({
                 val unavailable = (oldContent as? FileContentResult.Unavailable)
@@ -48,11 +59,15 @@ class FileDiffOpener(
                     Messages.showInfoMessage(project, unavailable.message, "Show Diff")
                     return@invokeLater
                 }
+                val oldText = oldContent as FileContentResult.Text
+                val newText = newContent as FileContentResult.Text
                 showDiff(
                     commit,
                     change,
-                    (oldContent as FileContentResult.Text).text,
-                    (newContent as FileContentResult.Text).text,
+                    oldText.text,
+                    newText.text,
+                    oldText.charset,
+                    newText.charset,
                 )
             }, ModalityState.any())
         }
@@ -63,6 +78,8 @@ class FileDiffOpener(
         change: CommitFileChange,
         oldText: String,
         newText: String,
+        oldCharset: java.nio.charset.Charset,
+        newCharset: java.nio.charset.Charset,
     ) {
         val fileName = change.path.substringAfterLast('/').ifEmpty { change.path }
         val fileType: FileType = runCatching {
@@ -73,7 +90,12 @@ class FileDiffOpener(
         val factory = DiffContentFactory.getInstance()
         val left = if (change.status == 'A') factory.createEmpty() else factory.create(project, oldText, fileType)
         val right = if (change.status == 'D') factory.createEmpty() else factory.create(project, newText, fileType)
-        val title = "${change.path} (${commit.shortHash}^..${commit.shortHash})"
+        val guessed = listOf(oldCharset, newCharset)
+            .filter { it != StandardCharsets.UTF_8 }
+            .map { it.name() }
+            .distinct()
+        val suffix = if (guessed.isEmpty()) "" else " [decoded as ${guessed.joinToString(", ")}]"
+        val title = "${change.path} (${commit.shortHash}^..${commit.shortHash})$suffix"
         val request = SimpleDiffRequest(title, left, right, "before", "after")
         DiffManager.getInstance().showDiff(project, request, DiffDialogHints.MODAL)
     }

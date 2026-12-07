@@ -5,6 +5,7 @@ import com.custompush.core.CommitInfo
 import com.intellij.openapi.project.Project
 import git4idea.repo.GitRemote
 import git4idea.repo.GitRepository
+import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 
@@ -16,9 +17,18 @@ data class CommitFiles(
     val message: String?,
 )
 
+/** Live HEAD position used for the final push check. */
+data class LiveHeadState(
+    val branch: String?,
+    val oid: String,
+)
+
 /** Text that may be shown in the diff viewer, or a clear reason why it cannot. */
 sealed class FileContentResult {
-    data class Text(val text: String) : FileContentResult()
+    data class Text(
+        val text: String,
+        val charset: Charset = StandardCharsets.UTF_8,
+    ) : FileContentResult()
     data class Unavailable(val message: String) : FileContentResult()
 }
 
@@ -103,13 +113,19 @@ class GitGateway(private val project: Project) {
         return GitOutputParser.parseCommits(result.stdout)
     }
 
+    /** Reads the symbolic branch and OID together, for a stale-plan check. */
+    fun readHeadState(repository: GitRepository): LiveHeadState? {
+        val oid = readHeadOid(repository) ?: return null
+        return LiveHeadState(readCurrentBranch(repository), oid)
+    }
+
     fun readHeadOid(repository: GitRepository): String? {
         val result = cli.run(
             repositoryRoot(repository),
             listOf("rev-parse", "HEAD"),
             GitCli.HEAD_TIMEOUT_MS,
         )
-        if (result.startFailed || result.timedOut || result.exitCode != 0) return null
+        if (result.startFailed || result.timedOut || result.outputReadFailed || result.exitCode != 0) return null
         return result.stdout.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.isNotEmpty() }
@@ -121,7 +137,7 @@ class GitGateway(private val project: Project) {
             listOf("symbolic-ref", "--short", "HEAD"),
             GitCli.HEAD_TIMEOUT_MS,
         )
-        if (!symbolic.startFailed && !symbolic.timedOut && symbolic.exitCode == 0) {
+        if (!symbolic.startFailed && !symbolic.timedOut && !symbolic.outputReadFailed && symbolic.exitCode == 0) {
             val name = symbolic.stdout.trim()
             if (name.isNotEmpty()) return name
         }
@@ -141,7 +157,7 @@ class GitGateway(private val project: Project) {
             listOf("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"),
             GitCli.HEAD_TIMEOUT_MS,
         )
-        if (result.startFailed || result.timedOut || result.exitCode != 0) return null
+        if (result.startFailed || result.timedOut || result.outputReadFailed || result.exitCode != 0) return null
         val fullName = result.stdout.trim().takeIf { it.isNotEmpty() } ?: return null
         val remote = remotes.filter { fullName.startsWith("${it.name}/") }
             .maxByOrNull { it.name.length } ?: return null
@@ -159,17 +175,21 @@ class GitGateway(private val project: Project) {
                 "diff-tree",
                 "--root",
                 "--no-commit-id",
-                "--name-status",
+                "--raw",
+                "-z",
+                "--no-abbrev",
                 "-r",
                 "-M",
                 "-C",
-                "-z",
                 commit.hash,
             ),
             GitCli.LIST_TIMEOUT_MS,
-            "git diff-tree --name-status ${commit.shortHash}",
+            "git diff-tree --raw ${commit.shortHash}",
         )
-        val files = GitOutputParser.parseNameStatus(result.stdout)
+        val files = GitOutputParser.parseRawNameStatus(
+            result.stdoutBytes,
+            "Changed-file list for ${commit.shortHash}",
+        )
         val message = if (files.isEmpty()) {
             "No file changes are shown for ${commit.shortHash}. Merge commits often have no diff here."
         } else {
@@ -186,22 +206,46 @@ class GitGateway(private val project: Project) {
         rev: String,
         path: String,
         missingAsEmpty: Boolean = false,
+    ): FileContentResult = readObjectContent(
+        repository = repository,
+        rev = "$rev:$path",
+        label = "$rev:$path",
+        missingAsEmpty = missingAsEmpty,
+    )
+
+    /**
+     * Reads a blob by object id, so a display path that was decoded with a
+     * fallback charset can never make the diff open a different file.
+     */
+    fun readFileContentByOid(repository: GitRepository, oid: String): FileContentResult =
+        readObjectContent(
+            repository = repository,
+            rev = oid,
+            label = "blob $oid",
+            missingAsEmpty = false,
+        )
+
+    private fun readObjectContent(
+        repository: GitRepository,
+        rev: String,
+        label: String,
+        missingAsEmpty: Boolean,
     ): FileContentResult {
         val root = repositoryRoot(repository)
         val sizeResult = cli.run(
             root,
-            listOf("cat-file", "-s", "$rev:$path"),
+            listOf("cat-file", "-s", rev),
             GitCli.HEAD_TIMEOUT_MS,
         )
-        if (sizeResult.startFailed || sizeResult.timedOut) {
+        if (sizeResult.startFailed || sizeResult.timedOut || sizeResult.outputLimitExceeded || sizeResult.outputReadFailed) {
             return FileContentResult.Unavailable(
-                "Cannot read $rev:$path: ${sizeResult.stderr.trim().ifEmpty { "git did not start or timed out" }}"
+                "Cannot read $label: ${sizeResult.stderr.trim().ifEmpty { "git did not start or timed out" }}"
             )
         }
         if (sizeResult.exitCode != 0) {
             if (missingAsEmpty) return FileContentResult.Text("")
             val why = sizeResult.stderr.trim().ifEmpty { "not found" }
-            return FileContentResult.Unavailable("Cannot read $rev:$path: $why")
+            return FileContentResult.Unavailable("Cannot read $label: $why")
         }
         val size = sizeResult.stdout.trim().toLongOrNull()
         if (size != null && size > GitCli.MAX_PREVIEW_BYTES) {
@@ -210,26 +254,28 @@ class GitGateway(private val project: Project) {
 
         val result = cli.run(
             root,
-            listOf("show", "--no-color", "$rev:$path"),
+            listOf("show", "--no-color", rev),
             GitCli.FILE_TIMEOUT_MS,
         )
-        if (result.startFailed || result.timedOut) {
+        if (result.startFailed || result.timedOut || result.outputLimitExceeded || result.outputReadFailed) {
             return FileContentResult.Unavailable(
-                "Cannot read $rev:$path: ${result.stderr.trim().ifEmpty { "git did not start or timed out" }}"
+                "Cannot read $label: ${result.stderr.trim().ifEmpty { "git did not start or timed out" }}"
             )
         }
         if (result.exitCode != 0) {
             if (missingAsEmpty) return FileContentResult.Text("")
             val why = result.stderr.trim().ifEmpty { "not found" }
-            return FileContentResult.Unavailable("Cannot read $rev:$path: $why")
+            return FileContentResult.Unavailable("Cannot read $label: $why")
         }
         if (result.stdoutBytes.size > GitCli.MAX_PREVIEW_BYTES) {
             return FileContentResult.Unavailable("File is larger than 2 MB and is not previewed.")
         }
-        if (result.stdoutBytes.any { it == 0.toByte() }) {
-            return FileContentResult.Unavailable("File looks binary and is not previewed.")
+        return when (
+            val decoded = GitTextDecoder.decode(result.stdoutBytes, "File $label")
+        ) {
+            is DecodedText.Text -> FileContentResult.Text(decoded.text, decoded.charset)
+            is DecodedText.Unavailable -> FileContentResult.Unavailable(decoded.message)
         }
-        return FileContentResult.Text(String(result.stdoutBytes, StandardCharsets.UTF_8))
     }
 
     private fun readRemoteBranches(repository: GitRepository): Map<String, List<String>> {
@@ -285,6 +331,9 @@ class GitGateway(private val project: Project) {
         }
         if (result.timedOut) {
             throw CustomPushException("$what timed out after $timeoutMs ms.")
+        }
+        if (result.outputLimitExceeded || result.outputReadFailed) {
+            throw CustomPushException("$what failed: ${result.stderr.trim()}")
         }
         if (result.exitCode != 0) {
             throw CustomPushException(
