@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.1.0"
+version = "1.2.0"
 
 repositories {
     mavenCentral()
@@ -46,17 +46,19 @@ intellijPlatform {
             lets you select individual commits and assign each commit (or group) to a
             different remote branch, browses the changed files of each commit in a status
             tree, opens the native diff by double-click or Ctrl+D, and supports GitLab-style
-            push options stored in IDE settings.</p>
+            push options stored in IDE settings. Stacked MRs chain each merge request target
+            to the previous branch, so stacked groups are pushed oldest to newest while every
+            MR shows only its own diff.</p>
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.1.0 — automatic branch naming</b></p>
+            <p><b>1.2.0 — stacked merge requests</b></p>
             <ul>
-              <li>Group commits deterministically with configurable regexes; the first capture group is the group key.</li>
-              <li>Render branch names with {user}, {author}, {baseBranch}, {group}, {shortHash} and {date}; names are legalized as Git refs.</li>
-              <li>Configure a default branch name and choose what happens to unmatched commits: keep the target, use the default, or create one branch per commit.</li>
-              <li>Auto assign button plus optional auto-fill when the dialog opens; manual target edits are never overwritten by Auto assign.</li>
-              <li>Repository lookup now runs off the EDT, fixing the 2025.3 "synchronous repository update" warning.</li>
+              <li>New <b>Stacked MRs</b> toggle: groups are pushed oldest to newest, the oldest targets the base branch, and each next MR targets the previous group's branch.</li>
+              <li>Each stacked MR gets its own <code>merge_request.target</code>, overriding a global target while keeping every other push option.</li>
+              <li>The dialog previews the full MR chain before pushing; branches still keep their ancestors, only the MR targets isolate the diffs.</li>
+              <li>Per-branch results show the MR target. A failed or skipped branch keeps its target, successful branches are never rolled back, and the remaining branches are reported (or continued when enabled).</li>
+              <li>Warns when a group is not a contiguous stack segment, so a stacked MR cannot silently hide commits that belong to another group.</li>
             </ul>
         """.trimIndent()
 

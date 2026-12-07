@@ -8,6 +8,8 @@ import com.custompush.core.NoMatchBehavior
 import com.custompush.core.PushOptions
 import com.custompush.core.PushPlan
 import com.custompush.core.PushPlanBuilder
+import com.custompush.core.StackedPlanBuilder
+import com.custompush.core.StackedPushPlan
 import com.custompush.git.GitGateway
 import com.custompush.git.LiveHeadState
 import com.custompush.git.GitSnapshot
@@ -24,6 +26,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.table.JBTable
+import com.intellij.ui.DocumentAdapter
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import git4idea.repo.GitRepository
@@ -43,12 +46,14 @@ import javax.swing.JPanel
 import javax.swing.JTable
 import java.util.concurrent.Executor
 import javax.swing.ListSelectionModel
+import javax.swing.event.DocumentEvent
 import javax.swing.table.DefaultTableCellRenderer
 
 /** Everything needed to start the background push after the dialog closes. */
 data class PushRequest(
     val plan: PushPlan,
     val options: PushOptions,
+    val stackedPlan: StackedPushPlan? = null,
 )
 
 /**
@@ -97,6 +102,10 @@ class CustomPushDialog(
         isSelected = settings.state.runGitHooksByDefault
     }
     private val forceCheck = JBCheckBox("Force with lease")
+    private val stackedCheck = JBCheckBox("Stacked MRs").apply {
+        toolTipText = "Chain MR targets: oldest -> base branch, then each new group -> previous group branch"
+        addActionListener { updateSummary() }
+    }
     private val otherOptionsField = JBTextField(settings.state.lastOtherOptions)
     private val presetChecks: List<Pair<String, JBCheckBox>> = settings.state.presets.mapNotNull { preset ->
         val value = CustomPushSettings.normalizeOption(preset.option)
@@ -121,6 +130,10 @@ class CustomPushDialog(
         setOKActionEnabled(snapshot.commits.isNotEmpty())
         setSize(1200, 720)
         tableModel.onChange = { updateSummary() }
+        presetChecks.forEach { (_, check) -> check.addActionListener { updateSummary() } }
+        otherOptionsField.document.addDocumentListener(object : DocumentAdapter() {
+            override fun textChanged(e: DocumentEvent) = updateSummary()
+        })
         updateHeader()
         updateSummary()
         if (snapshot.commits.isNotEmpty()) {
@@ -179,13 +192,37 @@ class CustomPushDialog(
         }
 
         val options = buildOptions(showError = true) ?: return
+        val stackedPlan = if (stackedCheck.isSelected) {
+            StackedPlanBuilder.build(plan, snapshot.commits, snapshot.defaultTargetBranch)
+        } else {
+            null
+        }
 
-        if (plan.warnings.isNotEmpty()) {
+        if (stackedPlan != null) {
+            if (stackedPlan.warnings.isNotEmpty()) {
+                val message = buildString {
+                    append("Stacked MRs chain the merge request targets: the oldest group targets the base branch, ")
+                    append("then each group targets the previous group's branch.\n\n")
+                    append("Git still pushes every ancestor with each branch; only the chained MR targets ")
+                    append("isolate what each merge request shows.\n\n")
+                    stackedPlan.warnings.forEach { append("- ").append(it).append('\n') }
+                    append("\nContinue with the push?")
+                }
+                val answer = Messages.showYesNoDialog(
+                    project,
+                    message,
+                    "Stacked MR Warning",
+                    Messages.getWarningIcon(),
+                )
+                if (answer != Messages.YES) return
+            }
+        } else if (plan.warnings.isNotEmpty()) {
             val message = buildString {
                 append("Git cannot push only a subset of a branch's history: pushing a commit also sends all of its ancestors.\n\n")
                 plan.warnings.forEach { append("- ").append(it).append('\n') }
                 append("\nThe affected branches will contain those extra commits. ")
-                append("To isolate arbitrary interleaved commits, use a rebase/cherry-pick workflow.\n\n")
+                append("To isolate arbitrary interleaved commits, use a rebase/cherry-pick workflow, ")
+                append("or enable Stacked MRs to chain each merge request target to the previous branch.\n\n")
                 append("Continue with the push?")
             }
             val answer = Messages.showYesNoDialog(
@@ -197,7 +234,7 @@ class CustomPushDialog(
             if (answer != Messages.YES) return
         }
 
-        startHeadCheck(plan, options)
+        startHeadCheck(plan, options, stackedPlan)
     }
 
     private fun buildOptions(showError: Boolean): PushOptions? = try {
@@ -213,7 +250,7 @@ class CustomPushDialog(
         null
     }
 
-    private fun startHeadCheck(plan: PushPlan, options: PushOptions) {
+    private fun startHeadCheck(plan: PushPlan, options: PushOptions, stackedPlan: StackedPushPlan?) {
         headCheckInProgress = true
         refreshButton.isEnabled = false
         setOKActionEnabled(false)
@@ -248,7 +285,12 @@ class CustomPushDialog(
                 snapshot.defaultTargetBranch,
             )
             val currentOptions = buildOptions(showError = false)
-            if (currentPlan != plan || currentOptions != options) {
+            val currentStacked = if (stackedCheck.isSelected) {
+                StackedPlanBuilder.build(currentPlan, snapshot.commits, snapshot.defaultTargetBranch)
+            } else {
+                null
+            }
+            if (currentPlan != plan || currentOptions != options || currentStacked != stackedPlan) {
                 refreshButton.isEnabled = true
                 setOKActionEnabled(tableModel.rows.isNotEmpty())
                 setStatus("The dialog changed while HEAD was being checked. Review the list and press PUSH again.", warning = true)
@@ -257,7 +299,7 @@ class CustomPushDialog(
 
             setStatus("", warning = false)
             setOKActionEnabled(tableModel.rows.isNotEmpty())
-            pushRequest = PushRequest(plan, options)
+            pushRequest = PushRequest(plan, options, stackedPlan)
             super.doOKAction()
         }
     }
@@ -370,6 +412,7 @@ class CustomPushDialog(
         flags.add(tagsCheck)
         flags.add(hooksCheck)
         flags.add(forceCheck)
+        flags.add(stackedCheck)
 
         val presetGrid = JPanel(GridLayout(0, 3, 12, 4))
         presetChecks.forEach { presetGrid.add(it.second) }
@@ -626,6 +669,36 @@ class CustomPushDialog(
             snapshot.defaultRemote,
             snapshot.defaultTargetBranch,
         )
+        if (stackedCheck.isSelected && plan.isPushable) {
+            val stack = StackedPlanBuilder.build(plan, snapshot.commits, snapshot.defaultTargetBranch)
+            val overriddenTarget = buildOptions(showError = false)
+                ?.let { StackedPlanBuilder.hasGlobalMergeTarget(it) } == true
+            val hasIssues = plan.errors.isNotEmpty() || stack.warnings.isNotEmpty() || overriddenTarget
+            val html = buildString {
+                append("<html>Stacked MRs (oldest &rarr; newest) &middot; base: ")
+                append(escapeHtml(stack.baseBranch))
+                stack.groupsOldestFirst.forEachIndexed { index, stacked ->
+                    append("<br>").append(index + 1).append(". ")
+                    append(escapeHtml(stacked.group.branch))
+                    append(" &rarr; MR target: ")
+                    append(escapeHtml(stacked.mergeRequestTarget))
+                    append(" (").append(stacked.group.commitCount).append(" commit(s))")
+                }
+                append("<br>Branches still contain their ancestors; only the chained MR targets isolate MR diffs.")
+                if (overriddenTarget) {
+                    append("<br>Warning: global merge_request.target options are overridden by the stack targets.")
+                }
+                stack.warnings.forEach { append("<br>Warning: ").append(escapeHtml(it)) }
+                plan.errors.take(3).forEach { append("<br>").append(escapeHtml(it)) }
+                append("</html>")
+            }
+            summaryLabel.text = html
+            summaryLabel.foreground = if (hasIssues) UIUtil.getErrorForeground() else UIUtil.getLabelForeground()
+            summaryLabel.toolTipText = (plan.errors + stack.warnings +
+                if (overriddenTarget) listOf("Global merge_request.target is overridden by Stacked MRs.") else emptyList())
+                .joinToString("\n").ifBlank { null }
+            return
+        }
         val hasIssues = plan.errors.isNotEmpty() || plan.warnings.isNotEmpty()
         val html = buildString {
             append("<html>")

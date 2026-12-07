@@ -48,7 +48,14 @@ class PushResultDialog(
             val builder = StringBuilder()
             builder.append("Remote: ").append(plan.remote).append('\n')
             builder.append("Pushed ").append(successes).append(" of ")
-                .append(results.size).append(" branch(es).\n\n")
+                .append(results.size).append(" branch(es).\n")
+            val chain = results.mapNotNull { result ->
+                result.command.mergeRequestTarget?.let { target -> "${result.command.branch} -> $target" }
+            }
+            if (chain.isNotEmpty()) {
+                builder.append("Stacked MR targets: ").append(chain.joinToString("; ")).append('\n')
+            }
+            builder.append('\n')
             for (result in results) {
                 val group = groups[result.command.branch]
                 val tip = group?.tip?.shortHash ?: "-"
@@ -56,7 +63,10 @@ class PushResultDialog(
                     .append("  [").append(statusText(result.status)).append("]")
                     .append("  tip ").append(tip)
                     .append("  ").append(result.command.commitCount).append(" selected commit(s)")
-                    .append('\n')
+                result.command.mergeRequestTarget?.let { target ->
+                    builder.append("  MR target: ").append(target)
+                }
+                builder.append('\n')
                 if (result.command.refspec != group?.refspec) {
                     builder.append("  refspec: ").append(result.command.refspec).append('\n')
                 }

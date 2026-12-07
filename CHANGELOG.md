@@ -4,6 +4,47 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.2.0] - 2026-12-07
+
+### Added
+
+- **Stacked MRs** toggle. Selected groups are pushed oldest to newest: the oldest
+  group's merge request targets the base branch, and each next group's merge
+  request targets the previous group's branch. Each MR then shows only its own
+  group's diff while the branch keeps its ancestors. No worktree, rebase,
+  cherry-pick or commit rewriting is used.
+- The dialog previews the whole chain (`branch -> MR target`, commit counts, base
+  branch) before pushing and warns when a global `merge_request.target` option is
+  overridden by the stack targets.
+- Each stacked push carries its own push options: `merge_request.target` is
+  replaced with the previous branch, every other option (including
+  `merge_request.create`, `merge_request.draft`, `ci.skip`) is preserved.
+- The result summary lists each branch with its MR target. A failed or skipped
+  branch keeps its target, successful branches are never rolled back, and the
+  remaining branches continue when continue-on-error is enabled.
+- Non-contiguous groups are reported before pushing: if the commits between two
+  stack tips are not exactly one group's commits (interleaved groups or
+  unselected commits in between), the MR cannot isolate that group without
+  rewriting history.
+- The commit list is read with `git log --topo-order`, so stack ordering follows
+  commit ancestry even when commit timestamps are skewed.
+
+### Preserved
+
+- 1.1.0 auto branch naming, automatic target assignment and settings migration.
+- 1.1.0 asynchronous repository lookup and snapshot loading.
+- 1.0.5 async HEAD validation, bounded Git output and strict text decoding.
+- Per-commit targets, multi-branch pushes, tags, hooks, force-with-lease and
+  GitLab push options for non-stacked pushes.
+
+### Tests
+
+- 123 unit/integration tests. New coverage: 5 commits / 5 branches ordering and
+  MR targets, ancestor retention, per-group target override with other options
+  preserved, failed middle branch with continue-on-error and target retention,
+  non-contiguous warnings, and a real Git test proving no worktree or extra local
+  branch is created.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

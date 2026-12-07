@@ -9,7 +9,7 @@ need each ticket to land on its own remote branch, so a merge request does not p
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.1.0**
+- Version: **1.2.0**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -28,9 +28,9 @@ in commits from other tickets.
 
 ![Native diff viewer opened from a changed file](docs/screenshots/04-native-diff.png)
 
-### Push options
+### Push options and Stacked MRs
 
-![Push options and the Auto assign button](docs/screenshots/02-options.png)
+![Push options, the Stacked MRs toggle and the MR chain preview](docs/screenshots/02-options.png)
 
 ### Settings
 
@@ -45,6 +45,20 @@ in commits from other tickets.
 - Group selected commits by target branch and run one `git push` per branch with a
   full-OID refspec (`<sha>:refs/heads/<branch>`).
 - Push different commit groups to different remote branches in one operation.
+- **Stacked MRs** — push the groups oldest to newest and chain their merge request
+  targets: the oldest group targets the base branch, each next group targets the
+  previous group's branch. Every MR then shows only its own group's diff, while
+  each branch keeps its full ancestry. No worktree, rebase or commit rewriting is
+  used. The dialog previews the chain (`branch -> MR target`) before pushing.
+- Each stacked MR gets its own `merge_request.target`; a global target option is
+  overridden while every other push option is preserved. The result summary lists
+  the MR target next to each branch.
+- A failed or skipped branch keeps its MR target, successful branches are never
+  rolled back, and the remaining branches are reported (or continue when
+  continue-on-error is enabled).
+- Warns when a group is not a contiguous stack segment (interleaved groups or
+  unselected commits in between), because that group's MR cannot isolate its
+  commits without rewriting history.
 - Changed-files tree for the focused commit: directories show cumulative file counts,
   files use native IntelliJ VCS status colours/icons (added, renamed, copied, modified, deleted).
 - Double-click a file, press **Ctrl+D**, or use **Show Diff** to open the native
@@ -86,7 +100,7 @@ in commits from other tickets.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.1.0.zip` from the release.
+1. Download `custom-multi-branch-push-1.2.0.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -107,12 +121,16 @@ JetBrains Marketplace.
    - **Force with lease** — force-with-lease for the selected refspecs.
    - Preset push options, including `Target hotfix` and `Target formal`.
    - **Other options** — free-form Git push arguments.
-6. Click **PUSH**. The plugin validates the selection, checks the live HEAD,
-   confirms if ancestor commits will be included, then pushes each target branch
-   sequentially in the background.
-7. A notification reports success. If a branch fails or is skipped, a result dialog
-   lists the status of every branch with its tip, commit count, exit code and error
-   output.
+6. Optional: tick **Stacked MRs** to chain the merge request targets. The summary
+   line then shows the oldest-to-newest chain, the base branch and each
+   `branch -> MR target`; a global `merge_request.target` option is overridden.
+7. Click **PUSH**. The plugin validates the selection, checks the live HEAD,
+   confirms if ancestor commits will be included (or if the stacked chain has a
+   non-contiguous group), then pushes each target branch sequentially in the
+   background.
+8. A notification reports success. If a branch fails or is skipped, a result dialog
+   lists the status of every branch with its tip, commit count, MR target, exit
+   code and error output.
 
 ### HEAD changes while the dialog is open
 
@@ -127,6 +145,30 @@ Git cannot push a commit without its ancestors. If commit B descends from A and 
 target branch does not already contain A, pushing B also sends A. The plugin warns
 before pushing and lists the extra commits. To isolate arbitrary interleaved
 commits, use a rebase/cherry-pick workflow; the plugin does not rewrite history.
+
+### Stacked merge requests
+
+**Stacked MRs** solves the common "several tickets on one local branch" case without
+rewriting history:
+
+1. Assign each commit group its own target branch (Auto assign can do this).
+2. Enable **Stacked MRs** and add the usual `merge_request.create` option.
+3. The groups are pushed oldest to newest. The oldest MR targets the base branch
+   (the current branch's upstream, for example `main`/`master`); each next MR
+   targets the previous group's branch.
+
+```
+base (main) <- feature/1 <- feature/2 <- feature/3
+```
+
+Every branch still contains the commits below it, because Git cannot do otherwise.
+The chained MR targets are what isolate each MR's diff: `feature/2 -> feature/1`
+shows only group 2, even though the `feature/2` branch also contains group 1. The
+plugin never creates a worktree, never rebases, and never changes a commit.
+
+If the commits of a group are interleaved with another group, or an unselected
+commit sits between two stack tips, the MR cannot isolate that group. The dialog
+lists the affected commits and asks for confirmation; it does not rewrite history.
 
 ## Settings
 
@@ -176,8 +218,14 @@ commits, use a rebase/cherry-pick workflow; the plugin does not rewrite history.
   chooser when the project has multiple repositories; detached HEAD is rejected.
 - The remote is the current branch’s tracking remote (or `origin` / the first
   remote); there is no remote switcher.
-- Push options apply to every target branch in the operation. Use separate
-  operations if each branch needs a different `merge_request.target`.
+- Without **Stacked MRs**, push options (including `merge_request.target`) apply to
+  every target branch in the operation. With Stacked MRs, only
+  `merge_request.target` is replaced per group; every other option still applies to
+  the whole operation.
+- Stacked MRs do not create clean branches or rewrite commits. Each branch keeps its
+  ancestors; only the MR targets isolate the diffs. A group whose commits are
+  interleaved with another group cannot be isolated this way and is reported before
+  pushing. Clean branch isolation is not part of 1.2.0.
 - No automatic fetch. Remote-tracking refs can be stale; force-with-lease may fail
   until you fetch.
 - Multi-branch pushes are sequential and non-atomic. Successful branches are not
@@ -213,7 +261,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.1.0.zip
+build/distributions/custom-multi-branch-push-1.2.0.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -237,13 +285,15 @@ Run the complete suite with:
 gradlew.bat test
 ```
 
-The suite contains 108 unit/integration tests. It covers commit grouping, refspec
+The suite contains 123 unit/integration tests. It covers commit grouping, refspec
 and push-argument generation, branch-name validation, settings serialization and
-migration, branch filtering, refresh/selection preservation, and a real
-`git push` against a temporary bare repository. Read-only Git commands are also
-exercised from a background thread with a hard deadline. No real project data is
-used by the tests.
+migration, branch filtering, refresh/selection preservation, stacked-MR ordering
+and per-group target options, and real `git push` operations against a temporary
+bare repository (including a failed middle branch and a check that no worktree or
+extra local branch is created). Read-only Git commands are also exercised from a
+background thread with a hard deadline. No real project data is used by the tests.
 
+## Privacy
 
 - The plugin performs local Git reads and the push you explicitly request.
 - It does not send telemetry.
@@ -265,7 +315,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.1.0
+- 版本：1.2.0
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -276,6 +326,15 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 - 逐提交指定目标分支；也可多选后批量设置。
 - 按目标分支分组，每个分支一次 `git push`，refspec 为
   `<完整提交SHA>:refs/heads/<目标分支>`。
+- **Stacked MRs（堆叠 MR）**：按提交从旧到新推送，最旧的组 MR 指向基线分支，
+  之后每个组的 MR 指向前一个组的分支。每个 MR 只显示自己组的 diff，分支本身仍保留
+  全部祖先提交；不创建 worktree、不 rebase、不改写提交。
+- 每个 stacked MR 使用自己的 `merge_request.target`，覆盖全局 target，其它 push
+  options 保持不变；结果窗口逐分支显示 MR target。
+- 失败/跳过的分支保留 MR target，已成功分支不回滚；开启“失败后继续”时继续推送剩余
+  分支并逐条报告。
+- 组内提交与其它组交错（或中间夹着未勾选提交）时会提前警告：这种情况无法在不改写历史
+  的前提下隔离该组。
 - 右侧显示当前焦点提交的变更文件树（目录累计文件数、原生 VCS 状态颜色/图标）。
 - 摘要中的 added / renamed / copied / modified / deleted 与文件树使用同一状态模型，重命名不会计入 added 或 modified。
 - **自动分支名**：纯本地、无 AI/网络。每行一个正则，首个捕获组作为分组 key，第一个匹配的规则生效；
@@ -294,7 +353,8 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 - 目标分支下拉合并远端/本地分支，支持输入过滤；内置 `Target hotfix`、
   `Target formal` 预设。
 - `Refresh` 按钮；HEAD 变化时自动刷新并按 commit hash 保留已选和目标分支。
-- 推送前提示 Git 祖先规则：如果目标分支会带上未勾选的祖先提交，会明确列出并让你确认。
+- 推送前提示 Git 祖先规则：如果目标分支会带上未勾选的祖先提交，会明确列出并让你确认；
+  也可以开启 Stacked MRs 改为链式 MR target。
 
 ### 安装
 
@@ -308,7 +368,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.1.0.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.2.0.zip`。
 
 ### 已知限制
 
@@ -317,7 +377,11 @@ gradlew.bat clean test build buildPlugin
 - 多分支推送按顺序执行，非原子；成功分支不回滚，失败/跳过会逐条报告。
 - 二进制（含 NUL）或超过 2 MB 的文件不显示文本 diff；非 UTF-8 文本会依次尝试平台编码/GB18030，仍无法可靠解码时显示明确提示，不会静默替换字符。
 - Git 不能只推送中间某个提交而跳过祖先；插件会警告，不会自动改写历史。
-- push options 会应用到本次操作的所有目标分支。
+- 不使用 Stacked MRs 时，push options（含 `merge_request.target`）会应用到本次操作的
+  所有目标分支；使用 Stacked MRs 时只按组替换 `merge_request.target`，其它选项仍作用于
+  整个操作。
+- Stacked MRs 不创建 clean branch、不改写提交；分支仍包含祖先，只靠 MR target 隔离
+  diff。组内提交交错时无法隔离，会在推送前提示。1.2.0 不包含 clean branch 功能。
 - 不自动提交、不自动推送、不修改全局 Git 配置。
 - 自动分组是确定性的正则/模板逻辑，不使用 AI；同组提交中间夹着其它组提交时，Git 仍会把中间
   提交带到目标分支，弹窗会警告，但不会改写历史。

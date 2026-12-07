@@ -107,6 +107,41 @@ class PushCoordinatorTest {
     }
 
     @Test
+    fun stackedCommandsKeepTheirTargetsWhenAMiddleBranchFailsAndContinues() {
+        val commands = listOf("feature/1", "feature/2", "feature/3").mapIndexed { index, branch ->
+            PushCommand(
+                branch = branch,
+                refspec = "abc:refs/heads/$branch",
+                commitCount = 1,
+                options = PushOptions(pushOptionValues = listOf("merge_request.target=${if (index == 0) "main" else "feature/$index"}")),
+                mergeRequestTarget = if (index == 0) "main" else "feature/$index",
+            )
+        }
+        val seen = mutableListOf<String>()
+        val coordinator = PushCoordinator(continueOnError = true) { command, _ ->
+            seen += command.branch
+            if (command.branch == "feature/2") {
+                PushAttemptResult(PushStatus.FAILED, 1, "rejected")
+            } else {
+                PushAttemptResult(PushStatus.SUCCESS, 0, "ok")
+            }
+        }
+
+        val results = coordinator.execute(commands)
+
+        assertEquals(listOf("feature/1", "feature/2", "feature/3"), seen)
+        assertEquals(
+            listOf(PushStatus.SUCCESS, PushStatus.FAILED, PushStatus.SUCCESS),
+            results.map { it.status },
+        )
+        // The failed branch keeps its branch and MR target; earlier successes are not rolled back.
+        assertEquals("feature/2", results[1].command.branch)
+        assertEquals("feature/1", results[1].command.mergeRequestTarget)
+        assertEquals("rejected", results[1].details)
+        assertEquals(listOf("main", "feature/1", "feature/2"), results.map { it.command.mergeRequestTarget })
+    }
+
+    @Test
     fun runnerExceptionBecomesFailure() {
         val coordinator = PushCoordinator(false) { _, _ ->
             throw IllegalStateException("boom")

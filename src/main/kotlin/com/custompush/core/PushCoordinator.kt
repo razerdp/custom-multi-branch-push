@@ -6,6 +6,10 @@ data class PushCommand(
     val branch: String,
     val refspec: String,
     val commitCount: Int,
+    /** Per-branch options for stacked MRs; null uses the runner's global options. */
+    val options: PushOptions? = null,
+    /** Stacked MR target shown in the result summary. */
+    val mergeRequestTarget: String? = null,
 )
 
 data class PushAttemptResult(

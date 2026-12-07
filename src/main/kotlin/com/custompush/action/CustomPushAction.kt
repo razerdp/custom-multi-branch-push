@@ -201,9 +201,10 @@ class CustomPushAction : AnAction() {
             )
             return
         }
-        val commands = request.plan.groups.map {
-            PushCommand(branch = it.branch, refspec = it.refspec, commitCount = it.commitCount)
-        }
+        val commands = request.stackedPlan?.toCommands(request.options)
+            ?: request.plan.groups.map {
+                PushCommand(branch = it.branch, refspec = it.refspec, commitCount = it.commitCount)
+            }
         ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Pushing commits", true) {
             override fun run(indicator: ProgressIndicator) {
                 val runner = IntelliJGitPushRunner(project, repository, remote, request.options, indicator)

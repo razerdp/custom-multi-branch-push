@@ -1,9 +1,10 @@
-<h3>1.1.0 — automatic branch naming</h3>
+<h3>1.2.0 — stacked merge requests</h3>
 
 <ul>
-  <li>Deterministic regex grouping with configurable rules; first capture group is the group key, first matching rule wins.</li>
-  <li>Branch templates with {user}, {author}, {baseBranch}, {group}, {shortHash} and {date}; names are legalized as Git refs.</li>
-  <li>Configurable default branch name and unmatched-commit behavior: keep target, use default, or one branch per commit.</li>
-  <li>Auto assign button and optional auto-fill on dialog open; manual target edits are preserved.</li>
-  <li>Repository lookup moved off the EDT, fixing the 2025.3 synchronous repository update warning.</li>
+  <li>New <b>Stacked MRs</b> toggle: groups are pushed oldest to newest, the oldest targets the base branch, and each next group's MR targets the previous group's branch.</li>
+  <li>Each stacked MR gets its own <code>merge_request.target</code>; a global target is overridden while every other push option is preserved.</li>
+  <li>The dialog previews the whole chain (<code>branch -&gt; MR target</code>) before pushing. Branches still keep their ancestors; only the chained targets isolate the diffs.</li>
+  <li>Per-branch results show the MR target. A failed or skipped branch keeps its target, successful branches are never rolled back, and the remaining branches continue when continue-on-error is enabled.</li>
+  <li>Warns when a group is not a contiguous stack segment, so a stacked MR cannot silently include or drop commits that belong to another group.</li>
+  <li>Commit ordering uses <code>git log --topo-order</code>, so stacking follows commit ancestry even with skewed timestamps.</li>
 </ul>

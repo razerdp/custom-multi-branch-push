@@ -8,7 +8,9 @@
     lets you select individual commits and assign each commit (or group) to a
     different remote branch, browses the changed files of each commit in a status
     tree, opens the native diff by double-click or Ctrl+D, and supports GitLab-style
-    push options stored in IDE settings.</p>
+    push options stored in IDE settings. Stacked MRs can chain each merge request
+    target to the previous branch, so stacked groups are pushed oldest to newest
+    while every MR shows only its own diff.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

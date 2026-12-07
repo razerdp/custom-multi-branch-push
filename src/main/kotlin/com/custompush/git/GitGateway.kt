@@ -116,6 +116,10 @@ class GitGateway(private val project: Project) {
     ): List<CommitInfo> {
         val args = mutableListOf(
             "log",
+            // Children before parents, so a larger index in the list always means
+            // an older commit even when commit dates are skewed (needed by the
+            // stacked-MR ordering).
+            "--topo-order",
             "--no-color",
             "--date=unix",
             "--format=%H%x1f%h%x1f%an%x1f%ae%x1f%at%x1f%s",
