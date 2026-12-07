@@ -58,10 +58,14 @@ in commits from other tickets.
 - Branch templates support `{user}`, `{author}`, `{baseBranch}`, `{group}`,
   `{shortHash}` and `{date}`, and are legalized as Git refs (spaces, `..`, `@{`,
   `.lock`, leading/trailing dots, overlong names, etc.).
+- Within one group, `{author}` and `{shortHash}` use the newest commit, so every
+  commit in the group shares the same generated branch.
 - Configure a default branch name and the unmatched-commit behavior: keep the current
   target, use the default branch, or create one branch per unmatched commit.
 - Use **Auto assign** in the dialog, or enable auto-fill when the dialog opens. Targets
   manually edited in that dialog are never overwritten by Auto assign.
+- Repository lookup and snapshot loading run on background tasks, so the IntelliJ 2025.3
+  “synchronous repository update in EDT” warning is avoided.
 - GitLab-style push options (`-o merge_request.*`, `-o ci.skip`, etc.), plus tags,
   Git hooks and force-with-lease.
 - Option presets and defaults are stored in IDE settings
@@ -278,8 +282,11 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
   默认内置 `#单号` 与 `JIRA-123` 两条模板规则，可删改。
 - 分支模板支持 `{user}`、`{author}`、`{baseBranch}`、`{group}`、`{shortHash}`、`{date}`，
   并自动合法化为 Git ref（空格、`..`、`@{`、`.lock`、首尾点、超长等）。
+- 同一组内 `{author}`、`{shortHash}` 取最新提交，因此同组提交共享同一个生成分支。
 - 可单独配置默认分支名，以及无匹配提交的处理：保持当前目标 / 使用默认分支 / 每个提交单独分支。
 - 弹窗内提供 **Auto assign**；也可设置打开弹窗时自动填。自动填不会覆盖本次手动改过的目标。
+- 仓库解析与提交快照加载在后台任务中执行，避免 IntelliJ 2025.3 的
+  “synchronous repository update in EDT” 告警。
 - 双击文件、Ctrl+D 或 Show Diff 打开原生 IntelliJ diff；选中提交时不再自动计算 diff。
 - 支持 `Push tags`、`Run Git hooks`、`Force with lease`。
 - 支持 GitLab push options（`merge_request.create`、`merge_request.target=hotfix`
