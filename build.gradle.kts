@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.0.5"
+version = "1.1.0"
 
 repositories {
     mavenCentral()
@@ -50,12 +50,13 @@ intellijPlatform {
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.0.5 — reliability fixes</b></p>
+            <p><b>1.1.0 — automatic branch naming</b></p>
             <ul>
-              <li>PUSH now validates HEAD on a background thread; the dialog stays responsive and duplicate clicks are ignored.</li>
-              <li>Git stdout/stderr are capped at 64 MiB per stream; oversized output terminates the process with a clear error.</li>
-              <li>File content is decoded strictly with GB18030/platform fallbacks; binary or undecodable files show a clear message instead of replacement characters.</li>
-              <li>Per-commit target branches, multi-branch pushes, push options, settings and the changed-files tree remain.</li>
+              <li>Group commits deterministically with configurable regexes; the first capture group is the group key.</li>
+              <li>Render branch names with {user}, {author}, {baseBranch}, {group}, {shortHash} and {date}; names are legalized as Git refs.</li>
+              <li>Configure a default branch name and choose what happens to unmatched commits: keep the target, use the default, or create one branch per commit.</li>
+              <li>Auto assign button plus optional auto-fill when the dialog opens; manual target edits are never overwritten by Auto assign.</li>
+              <li>Repository lookup now runs off the EDT, fixing the 2025.3 "synchronous repository update" warning.</li>
             </ul>
         """.trimIndent()
 

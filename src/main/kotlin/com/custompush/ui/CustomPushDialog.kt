@@ -1,7 +1,10 @@
 package com.custompush.ui
 
+import com.custompush.core.AutoBranchConfig
+import com.custompush.core.AutoBranchNaming
 import com.custompush.core.BackgroundHeadCheck
 import com.custompush.core.BranchName
+import com.custompush.core.NoMatchBehavior
 import com.custompush.core.PushOptions
 import com.custompush.core.PushPlan
 import com.custompush.core.PushPlanBuilder
@@ -122,6 +125,9 @@ class CustomPushDialog(
         updateSummary()
         if (snapshot.commits.isNotEmpty()) {
             table.setRowSelectionInterval(0, 0)
+            if (settings.state.autoBranchNamingEnabled && settings.state.autoAssignOnOpen) {
+                autoAssignTargets()
+            }
         } else {
             changeTreePanel.setCommit(null)
         }
@@ -345,6 +351,10 @@ class CustomPushDialog(
         toolbar.add(toolButton("Select none") { tableModel.setAllSelected(false) })
         toolbar.add(toolButton("Set target for selected...") { setTargetForSelected() })
         toolbar.add(toolButton("Use default target") { useDefaultTargetForSelected() })
+        toolbar.add(toolButton("Auto assign") { autoAssignTargets() }.apply {
+            isEnabled = settings.state.autoBranchNamingEnabled
+            toolTipText = "Group commits by the configured patterns and fill target branches"
+        })
 
         val panel = JPanel(BorderLayout())
         panel.add(toolbar, BorderLayout.NORTH)
@@ -431,6 +441,33 @@ class CustomPushDialog(
             addActionListener { action() }
         }
 
+    private fun autoAssignTargets() {
+        if (!settings.state.autoBranchNamingEnabled) return
+        val config = autoBranchConfig()
+        val result = AutoBranchNaming.assign(
+            commits = snapshot.commits,
+            identity = snapshot.identity,
+            baseBranch = snapshot.currentBranch,
+            fallbackTargetBranch = snapshot.defaultTargetBranch,
+            config = config,
+        )
+        tableModel.applyAutoTargets(result.targetsByHash)
+        val skippedManual = tableModel.manuallyEditedHashes().count { it in result.targetsByHash }
+        val summary = buildString {
+            append("Auto assign: ").append(result.matchedGroups.size).append(" group(s)")
+            if (result.invalidPatterns.isNotEmpty()) {
+                append(", ignored ").append(result.invalidPatterns.size).append(" invalid pattern(s)")
+            }
+            if (result.unmatchedCommitCount > 0) {
+                append(", ").append(result.unmatchedCommitCount).append(" unmatched")
+            }
+            if (skippedManual > 0) {
+                append(", kept ").append(skippedManual).append(" manual target(s)")
+            }
+        }
+        setStatus(summary, warning = result.invalidPatterns.isNotEmpty() || skippedManual > 0)
+    }
+
     private fun setTargetForSelected() {
         val selectedRows = selectedModelRows()
         if (selectedRows.isEmpty()) {
@@ -455,8 +492,24 @@ class CustomPushDialog(
             Messages.showInfoMessage(project, "Select one or more commit rows first.", "Custom Push")
             return
         }
-        tableModel.setTarget(selectedRows, snapshot.defaultTargetBranch)
+        val representative = tableModel.commitAt(selectedRows.first()) ?: return
+        val branch = AutoBranchNaming.defaultBranchFor(
+            config = autoBranchConfig(),
+            identity = snapshot.identity,
+            baseBranch = snapshot.currentBranch,
+            fallbackTargetBranch = snapshot.defaultTargetBranch,
+            commit = representative,
+        )
+        tableModel.setTarget(selectedRows, branch)
     }
+
+    private fun autoBranchConfig(): AutoBranchConfig = AutoBranchConfig(
+        enabled = true,
+        patternsText = settings.state.groupPatterns,
+        branchTemplate = settings.state.branchNameTemplate,
+        defaultBranchName = settings.state.defaultBranchName,
+        noMatchBehavior = NoMatchBehavior.fromName(settings.state.noMatchBehavior),
+    )
 
     private fun selectedModelRows(): List<Int> =
         table.selectedRows.map { table.convertRowIndexToModel(it) }

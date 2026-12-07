@@ -88,6 +88,48 @@ class CommitTableModelTest {
     }
 
     @Test
+    fun autoAssignDoesNotOverwriteManuallyEditedRows() {
+        val model = CommitTableModel(
+            listOf(commit("a"), commit("b"), commit("c")),
+            defaultTarget = "master",
+            remoteName = "origin",
+        )
+        model.setTarget(listOf(0), "manual/a")
+        model.applyAutoTargets(
+            mapOf(
+                "a" to "auto_a",
+                "b" to "auto_b",
+                "c" to "auto_c",
+            ),
+        )
+
+        assertEquals("manual/a", model.targetByHash()["a"])
+        assertEquals("auto_b", model.targetByHash()["b"])
+        assertEquals("auto_c", model.targetByHash()["c"])
+        assertEquals(setOf("a"), model.manuallyEditedHashes())
+    }
+
+    @Test
+    fun manualTargetsSurviveRefreshAndRemainProtectedFromAutoAssign() {
+        val model = CommitTableModel(
+            listOf(commit("a"), commit("b")),
+            defaultTarget = "master",
+            remoteName = "origin",
+        )
+        model.setTarget(listOf(0), "manual/a")
+        model.replaceCommits(
+            listOf(commit("a"), commit("c")),
+            model.selectedHashes(),
+            model.targetByHash(),
+        )
+        assertEquals(setOf("a"), model.manuallyEditedHashes())
+
+        model.applyAutoTargets(mapOf("a" to "auto_a", "c" to "auto_c"))
+        assertEquals("manual/a", model.targetByHash()["a"])
+        assertEquals("auto_c", model.targetByHash()["c"])
+    }
+
+    @Test
     fun leadSelectionIndexSelectsTheFocusedRow() {
         val model = CommitTableModel(
             listOf(commit("a"), commit("b"), commit("c")),

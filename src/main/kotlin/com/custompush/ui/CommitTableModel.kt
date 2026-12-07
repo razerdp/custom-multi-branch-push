@@ -36,6 +36,9 @@ class CommitTableModel(
     var rows: List<Row> = commits.map { Row(it, selected = true, targetRaw = defaultTarget) }
         private set
 
+    /** Commit hashes whose target was changed by the user in this dialog. */
+    private val manuallyEditedHashes = mutableSetOf<String>()
+
     /** Called after any user-visible change so the dialog can refresh its summary. */
     var onChange: (() -> Unit)? = null
 
@@ -66,7 +69,10 @@ class CommitTableModel(
         val row = rows[rowIndex]
         when (columnIndex) {
             COL_CHECK -> row.selected = value as? Boolean ?: false
-            COL_TARGET -> row.targetRaw = value?.toString() ?: ""
+            COL_TARGET -> {
+                row.targetRaw = value?.toString() ?: ""
+                manuallyEditedHashes += row.commit.hash
+            }
         }
         fireTableRowsUpdated(rowIndex, rowIndex)
         onChange?.invoke()
@@ -85,13 +91,38 @@ class CommitTableModel(
         onChange?.invoke()
     }
 
-    fun setTarget(rowIndexes: Collection<Int>, target: String) {
+    fun setTarget(rowIndexes: Collection<Int>, target: String, manual: Boolean = true) {
         val valid = rowIndexes.filter { it in rows.indices }
         if (valid.isEmpty()) return
-        for (index in valid) rows[index].targetRaw = target
+        for (index in valid) {
+            rows[index].targetRaw = target
+            if (manual) manuallyEditedHashes += rows[index].commit.hash
+        }
         fireTableRowsUpdated(valid.min(), valid.max())
         onChange?.invoke()
     }
+
+    /**
+     * Applies auto-generated targets without overwriting a row the user edited
+     * in this dialog. Rows absent from [targets] keep their current target.
+     */
+    fun applyAutoTargets(targets: Map<String, String>) {
+        val changed = mutableListOf<Int>()
+        rows.forEachIndexed { index, row ->
+            if (row.commit.hash in manuallyEditedHashes) return@forEachIndexed
+            val target = targets[row.commit.hash] ?: return@forEachIndexed
+            if (row.targetRaw != target) {
+                row.targetRaw = target
+                changed += index
+            }
+        }
+        if (changed.isNotEmpty()) {
+            fireTableRowsUpdated(changed.min(), changed.max())
+            onChange?.invoke()
+        }
+    }
+
+    fun manuallyEditedHashes(): Set<String> = manuallyEditedHashes.toSet()
 
     fun selectedRowIndexes(): List<Int> = rows.indices.filter { rows[it].selected }
     fun selectedHashes(): Set<String> = selectedRowIndexes().map { rows[it].commit.hash }.toSet()
@@ -121,6 +152,7 @@ class CommitTableModel(
             val selected = if (selectAllBecauseFirstLoad) true else previousSelected.contains(commit.hash)
             Row(commit, selected, previousTargets[commit.hash] ?: defaultTarget)
         }
+        manuallyEditedHashes.retainAll(newHashes)
         fireTableDataChanged()
         onChange?.invoke()
         return RefreshOutcome(missing, newCommits.size)

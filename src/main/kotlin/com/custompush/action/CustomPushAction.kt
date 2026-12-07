@@ -20,13 +20,14 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
-import com.intellij.openapi.util.ThrowableComputable
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
 import git4idea.repo.GitRepository
@@ -42,63 +43,146 @@ import javax.swing.JComponent
  */
 class CustomPushAction : AnAction() {
 
+    @Volatile
+    private var preparing = false
+
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(e: AnActionEvent) {
-        e.presentation.isEnabled = e.project != null
+        e.presentation.isEnabled = e.project != null && !preparing
     }
 
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
-        val repository = resolveRepository(project, e) ?: return
-        openDialog(project, repository)
+        if (preparing) return
+        val file = e.getData(CommonDataKeys.VIRTUAL_FILE)
+            ?: e.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY)?.firstOrNull()
+        preparing = true
+        resolveRepositoryAsync(project, file)
     }
 
     /** Opens the dialog for the first repository of the project (programmatic entry point). */
     fun openForProject(project: Project) {
-        val repository = GitRepositoryManager.getInstance(project).repositories.firstOrNull() ?: return
-        openDialog(project, repository)
+        if (preparing) return
+        preparing = true
+        resolveRepositoryAsync(project, null)
     }
 
-    private fun openDialog(project: Project, repository: GitRepository) {
-        val gateway = GitGateway(project)
-        val snapshot = try {
-            ProgressManager.getInstance().runProcessWithProgressSynchronously(
-                ThrowableComputable<GitSnapshot, RuntimeException> {
-                    gateway.loadSnapshot(repository)
-                },
-                "Loading unpushed commits",
-                false,
-                project,
-            )
-        } catch (ex: CustomPushException) {
-            Messages.showErrorDialog(project, ex.message ?: "Cannot read the Git repository.", "Custom Push")
-            return
-        } catch (ex: Exception) {
-            Messages.showErrorDialog(project, ex.message ?: ex.toString(), "Custom Push")
-            return
-        }
+    /**
+     * Repository lookup runs on a background task because the platform warns
+     * when a synchronous VCS repository update happens on the EDT (2025.3+).
+     */
+    private fun resolveRepositoryAsync(project: Project, file: VirtualFile?) {
+        ProgressManager.getInstance().run(object : Task.Backgroundable(
+            project,
+            "Finding Git repository",
+            false,
+        ) {
+            override fun run(indicator: ProgressIndicator) {
+                if (indicator.isCanceled) {
+                    preparing = false
+                    return
+                }
+                val manager = GitRepositoryManager.getInstance(project)
+                val repositories = manager.repositories
+                if (repositories.isEmpty()) {
+                    reportError(project, "No Git repository found in this project.")
+                    return
+                }
+                val fromFile = file?.let { manager.getRepositoryForFile(it) }
+                if (fromFile != null) {
+                    loadSnapshotAndOpen(project, fromFile)
+                    return
+                }
+                if (repositories.size == 1) {
+                    loadSnapshotAndOpen(project, repositories.first())
+                    return
+                }
+                ApplicationManager.getApplication().invokeLater({
+                    if (project.isDisposed) {
+                        preparing = false
+                        return@invokeLater
+                    }
+                    val chosen = RepositoryChooserDialog(project, repositories).choose()
+                    if (chosen == null) {
+                        preparing = false
+                        return@invokeLater
+                    }
+                    loadSnapshotAndOpen(project, chosen)
+                }, ModalityState.any())
+            }
 
+            override fun onCancel() {
+                preparing = false
+            }
+        })
+    }
+
+    private fun loadSnapshotAndOpen(project: Project, repository: GitRepository) {
+        val gateway = GitGateway(project)
+        ProgressManager.getInstance().run(object : Task.Backgroundable(
+            project,
+            "Loading unpushed commits",
+            false,
+        ) {
+            override fun run(indicator: ProgressIndicator) {
+                if (indicator.isCanceled) {
+                    preparing = false
+                    return
+                }
+                val snapshot = try {
+                    gateway.loadSnapshot(repository)
+                } catch (ex: CustomPushException) {
+                    reportError(project, ex.message ?: "Cannot read the Git repository.")
+                    return
+                } catch (ex: Exception) {
+                    reportError(project, ex.message ?: ex.toString())
+                    return
+                }
+                if (indicator.isCanceled) {
+                    preparing = false
+                    return
+                }
+                ApplicationManager.getApplication().invokeLater({
+                    if (project.isDisposed) {
+                        preparing = false
+                        return@invokeLater
+                    }
+                    openDialog(project, repository, gateway, snapshot)
+                }, ModalityState.any())
+            }
+
+            override fun onCancel() {
+                preparing = false
+            }
+        })
+    }
+
+    private fun reportError(project: Project, message: String) {
+        ApplicationManager.getApplication().invokeLater({
+            preparing = false
+            if (!project.isDisposed) {
+                Messages.showErrorDialog(project, message, "Custom Push")
+            }
+        }, ModalityState.any())
+    }
+
+    private fun openDialog(
+        project: Project,
+        repository: GitRepository,
+        gateway: GitGateway,
+        snapshot: GitSnapshot,
+    ) {
         val settings = CustomPushSettings.getInstance()
         val dialog = CustomPushDialog(project, repository, snapshot, settings, gateway)
-        if (!dialog.showAndGet()) return
+        val accepted = try {
+            dialog.showAndGet()
+        } finally {
+            preparing = false
+        }
+        if (!accepted) return
         val request = dialog.pushRequest ?: return
         startPush(project, repository, snapshot, request, settings)
-    }
-
-    private fun resolveRepository(project: Project, e: AnActionEvent): GitRepository? {
-        val manager = GitRepositoryManager.getInstance(project)
-        val repositories = manager.repositories
-        if (repositories.isEmpty()) {
-            Messages.showErrorDialog(project, "No Git repository found in this project.", "Custom Push")
-            return null
-        }
-        val file = e.getData(CommonDataKeys.VIRTUAL_FILE)
-            ?: e.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY)?.firstOrNull()
-        val fromFile = file?.let { manager.getRepositoryForFile(it) }
-        if (fromFile != null) return fromFile
-        if (repositories.size == 1) return repositories.first()
-        return RepositoryChooserDialog(project, repositories).choose()
     }
 
     private fun startPush(

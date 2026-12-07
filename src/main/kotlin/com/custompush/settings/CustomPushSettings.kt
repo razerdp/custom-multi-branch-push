@@ -1,5 +1,7 @@
 package com.custompush.settings
 
+import com.custompush.core.AutoBranchNaming
+import com.custompush.core.NoMatchBehavior
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.State
@@ -20,7 +22,14 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
         var lastOtherOptions: String = ""
         var presets: MutableList<PushOptionPreset> = mutableListOf()
 
-        /** 0 in the 1.0.0 XML (no field), 2 after the target-hotfix/target-formal migration. */
+        var autoBranchNamingEnabled: Boolean = true
+        var autoAssignOnOpen: Boolean = true
+        var groupPatterns: String = AutoBranchNaming.DEFAULT_GROUP_PATTERNS
+        var branchNameTemplate: String = AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE
+        var defaultBranchName: String = ""
+        var noMatchBehavior: String = NoMatchBehavior.KEEP.name
+
+        /** 0 in the 1.0.0 XML, 2 after preset migration, 3 after auto-naming fields. */
         var settingsVersion: Int = 0
     }
 
@@ -43,15 +52,25 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
 
     override fun loadState(state: State) {
         val loaded = deepCopy(state)
-        if (loaded.settingsVersion < CURRENT_SETTINGS_VERSION) {
+        if (loaded.settingsVersion < 2) {
             appendMissingDefaultPresets(loaded)
+        }
+        if (loaded.settingsVersion < 3) {
+            if (loaded.groupPatterns.isBlank()) {
+                loaded.groupPatterns = AutoBranchNaming.DEFAULT_GROUP_PATTERNS
+            }
+            if (loaded.branchNameTemplate.isBlank()) {
+                loaded.branchNameTemplate = AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE
+            }
+        }
+        if (loaded.settingsVersion < CURRENT_SETTINGS_VERSION) {
             loaded.settingsVersion = CURRENT_SETTINGS_VERSION
         }
         myState = loaded
     }
 
     companion object {
-        const val CURRENT_SETTINGS_VERSION: Int = 2
+        const val CURRENT_SETTINGS_VERSION: Int = 3
 
         fun getInstance(): CustomPushSettings =
             ApplicationManager.getApplication().getService(CustomPushSettings::class.java)
@@ -73,6 +92,12 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
             it.runGitHooksByDefault = true
             it.continueOnError = false
             it.lastOtherOptions = ""
+            it.autoBranchNamingEnabled = true
+            it.autoAssignOnOpen = true
+            it.groupPatterns = AutoBranchNaming.DEFAULT_GROUP_PATTERNS
+            it.branchNameTemplate = AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE
+            it.defaultBranchName = ""
+            it.noMatchBehavior = NoMatchBehavior.KEEP.name
             it.settingsVersion = CURRENT_SETTINGS_VERSION
             it.presets = defaultPresets()
         }
@@ -100,6 +125,12 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
                 first.runGitHooksByDefault == second.runGitHooksByDefault &&
                 first.continueOnError == second.continueOnError &&
                 first.lastOtherOptions == second.lastOtherOptions &&
+                first.autoBranchNamingEnabled == second.autoBranchNamingEnabled &&
+                first.autoAssignOnOpen == second.autoAssignOnOpen &&
+                first.groupPatterns == second.groupPatterns &&
+                first.branchNameTemplate == second.branchNameTemplate &&
+                first.defaultBranchName == second.defaultBranchName &&
+                first.noMatchBehavior == second.noMatchBehavior &&
                 first.presets.size == second.presets.size &&
                 first.presets.indices.all { index ->
                     val a = first.presets[index]
@@ -112,6 +143,12 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
             copy.runGitHooksByDefault = source.runGitHooksByDefault
             copy.continueOnError = source.continueOnError
             copy.lastOtherOptions = source.lastOtherOptions
+            copy.autoBranchNamingEnabled = source.autoBranchNamingEnabled
+            copy.autoAssignOnOpen = source.autoAssignOnOpen
+            copy.groupPatterns = source.groupPatterns
+            copy.branchNameTemplate = source.branchNameTemplate
+            copy.defaultBranchName = source.defaultBranchName
+            copy.noMatchBehavior = source.noMatchBehavior
             copy.settingsVersion = source.settingsVersion
             copy.presets = source.presets.map {
                 PushOptionPreset(it.name, it.option, it.enabled)

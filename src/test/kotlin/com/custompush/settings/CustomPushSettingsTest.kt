@@ -19,6 +19,12 @@ class CustomPushSettingsTest {
         assertEquals(9, state.presets.size)
         assertTrue(state.presets.all { !it.enabled })
         assertEquals(CustomPushSettings.CURRENT_SETTINGS_VERSION, state.settingsVersion)
+        assertTrue(state.autoBranchNamingEnabled)
+        assertTrue(state.autoAssignOnOpen)
+        assertEquals(com.custompush.core.AutoBranchNaming.DEFAULT_GROUP_PATTERNS, state.groupPatterns)
+        assertEquals(com.custompush.core.AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE, state.branchNameTemplate)
+        assertEquals("", state.defaultBranchName)
+        assertEquals("KEEP", state.noMatchBehavior)
         assertEquals(
             listOf(
                 "merge_request.create",
@@ -106,6 +112,12 @@ class CustomPushSettingsTest {
             runGitHooksByDefault = false
             continueOnError = true
             lastOtherOptions = "-o ci.skip --no-thin"
+            autoBranchNamingEnabled = false
+            autoAssignOnOpen = false
+            groupPatterns = "([A-Z]+-\\d+)"
+            branchNameTemplate = "{author}_{group}"
+            defaultBranchName = "{user}_main_default"
+            noMatchBehavior = "DEFAULT"
             presets = mutableListOf(
                 CustomPushSettings.PushOptionPreset("Create MR", "merge_request.create", true),
                 CustomPushSettings.PushOptionPreset("Skip CI", "ci.skip", false),
@@ -119,6 +131,12 @@ class CustomPushSettingsTest {
         assertFalse(restored.runGitHooksByDefault)
         assertTrue(restored.continueOnError)
         assertEquals("-o ci.skip --no-thin", restored.lastOtherOptions)
+        assertFalse(restored.autoBranchNamingEnabled)
+        assertFalse(restored.autoAssignOnOpen)
+        assertEquals("([A-Z]+-\\d+)", restored.groupPatterns)
+        assertEquals("{author}_{group}", restored.branchNameTemplate)
+        assertEquals("{user}_main_default", restored.defaultBranchName)
+        assertEquals("DEFAULT", restored.noMatchBehavior)
         assertEquals(2, restored.presets.size)
         assertEquals("Create MR", restored.presets[0].name)
         assertEquals("merge_request.create", restored.presets[0].option)
@@ -143,10 +161,14 @@ class CustomPushSettingsTest {
         copy.presets[0].enabled = false
         copy.presets[1].name = "changed"
         copy.lastOtherOptions = "two"
+        copy.groupPatterns = "([A-Z]+)"
+        copy.defaultBranchName = "changed-default"
 
         assertTrue(source.presets[0].enabled)
         assertFalse(source.presets[1].name == "changed")
         assertEquals("one", source.lastOtherOptions)
+        assertEquals(com.custompush.core.AutoBranchNaming.DEFAULT_GROUP_PATTERNS, source.groupPatterns)
+        assertEquals("", source.defaultBranchName)
     }
 
     @Test
@@ -180,5 +202,24 @@ class CustomPushSettingsTest {
 
         second.presets[0].name = "different"
         assertFalse(CustomPushSettings.statesEqual(first, second))
+
+        second.presets[0].name = first.presets[0].name
+        second.branchNameTemplate = "{group}"
+        assertFalse(CustomPushSettings.statesEqual(first, second))
+    }
+
+    @Test
+    fun migrationFillsAutoNamingDefaultsForOldVersion() {
+        val old = oldState().apply {
+            settingsVersion = 2
+            groupPatterns = ""
+            branchNameTemplate = ""
+        }
+        val settings = CustomPushSettings()
+        settings.loadState(old)
+
+        assertEquals(CustomPushSettings.CURRENT_SETTINGS_VERSION, settings.state.settingsVersion)
+        assertEquals(com.custompush.core.AutoBranchNaming.DEFAULT_GROUP_PATTERNS, settings.state.groupPatterns)
+        assertEquals(com.custompush.core.AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE, settings.state.branchNameTemplate)
     }
 }

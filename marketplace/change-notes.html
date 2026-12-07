@@ -1,7 +1,9 @@
-<h3>1.0.5 — reliability fixes</h3>
+<h3>1.1.0 — automatic branch naming</h3>
 
 <ul>
-  <li>PUSH validates HEAD in the background; the dialog stays responsive and duplicate clicks are ignored.</li>
-  <li>Git output is capped at 64 MiB per stream; oversized output is terminated with a clear error.</li>
-  <li>File content is decoded strictly with GB18030/platform fallbacks; binary or undecodable files show a clear message instead of replacement characters.</li>
+  <li>Deterministic regex grouping with configurable rules; first capture group is the group key, first matching rule wins.</li>
+  <li>Branch templates with {user}, {author}, {baseBranch}, {group}, {shortHash} and {date}; names are legalized as Git refs.</li>
+  <li>Configurable default branch name and unmatched-commit behavior: keep target, use default, or one branch per commit.</li>
+  <li>Auto assign button and optional auto-fill on dialog open; manual target edits are preserved.</li>
+  <li>Repository lookup moved off the EDT, fixing the 2025.3 synchronous repository update warning.</li>
 </ul>

@@ -1,5 +1,6 @@
 package com.custompush.git
 
+import com.custompush.core.AutoBranchIdentity
 import com.custompush.core.BranchSuggestions
 import com.custompush.core.CommitInfo
 
@@ -20,6 +21,7 @@ data class GitSnapshot(
     val localBranchNames: List<String> = emptyList(),
     val defaultTargetBranch: String,
     val commits: List<CommitInfo>,
+    val identity: AutoBranchIdentity = AutoBranchIdentity(null, null),
 ) {
     /**
      * Branch names offered by the target-branch combo for the default remote,

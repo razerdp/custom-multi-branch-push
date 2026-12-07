@@ -9,7 +9,7 @@ need each ticket to land on its own remote branch, so a merge request does not p
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.0.5**
+- Version: **1.1.0**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -30,11 +30,11 @@ in commits from other tickets.
 
 ### Push options
 
-![Push options with hotfix and formal presets](docs/screenshots/02-options.png)
+![Push options and the Auto assign button](docs/screenshots/02-options.png)
 
 ### Settings
 
-![Custom Push settings page](docs/screenshots/03-settings.png)
+![Custom Push settings page with Auto branch naming](docs/screenshots/03-settings.png)
 
 ## Features
 
@@ -52,6 +52,16 @@ in commits from other tickets.
 - Summary line with total files and added/renamed/copied/modified/deleted counts; the
   categories come from the same status model as the tree, so renamed files are never
   folded into added or modified.
+- **Auto branch naming** — deterministic regex grouping, no AI or network:
+  one regex per line, first capture group is the group key, first matching pattern wins.
+  Defaults cover `#ticket` and `JIRA-123`; both can be edited or removed.
+- Branch templates support `{user}`, `{author}`, `{baseBranch}`, `{group}`,
+  `{shortHash}` and `{date}`, and are legalized as Git refs (spaces, `..`, `@{`,
+  `.lock`, leading/trailing dots, overlong names, etc.).
+- Configure a default branch name and the unmatched-commit behavior: keep the current
+  target, use the default branch, or create one branch per unmatched commit.
+- Use **Auto assign** in the dialog, or enable auto-fill when the dialog opens. Targets
+  manually edited in that dialog are never overwritten by Auto assign.
 - GitLab-style push options (`-o merge_request.*`, `-o ci.skip`, etc.), plus tags,
   Git hooks and force-with-lease.
 - Option presets and defaults are stored in IDE settings
@@ -72,7 +82,7 @@ in commits from other tickets.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.0.5.zip` from the release.
+1. Download `custom-multi-branch-push-1.1.0.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -178,6 +188,12 @@ commits, use a rebase/cherry-pick workflow; the plugin does not rewrite history.
   `--delete`, `--prune`, `--force` and `--force-with-lease` from bypassing the
   per-commit refspec selection. Use the dedicated checkboxes for force pushes.
 - Merge commits usually have no changed-file list.
+- Auto branch naming is deterministic regex/template logic. It does not use AI and does
+  not guarantee that a group can be pushed independently: if commits from the same group
+  are separated by commits from another group, Git will still carry the intervening
+  commits to the target branch. The dialog warns about this; it never rewrites history.
+- When no pattern matches, "keep the current target" leaves rows exactly as configured.
+  Regexes are matched against the commit subject, not the full commit message.
 - WSL and remote Git interpreters are supported through the IDE Git executable
   abstraction, but have not been tested as extensively as local Git on Windows.
 
@@ -193,7 +209,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.0.5.zip
+build/distributions/custom-multi-branch-push-1.1.0.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -217,7 +233,7 @@ Run the complete suite with:
 gradlew.bat test
 ```
 
-The suite contains 90 unit/integration tests. It covers commit grouping, refspec
+The suite contains 108 unit/integration tests. It covers commit grouping, refspec
 and push-argument generation, branch-name validation, settings serialization and
 migration, branch filtering, refresh/selection preservation, and a real
 `git push` against a temporary bare repository. Read-only Git commands are also
@@ -245,7 +261,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.0.5
+- 版本：1.1.0
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -258,6 +274,12 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
   `<完整提交SHA>:refs/heads/<目标分支>`。
 - 右侧显示当前焦点提交的变更文件树（目录累计文件数、原生 VCS 状态颜色/图标）。
 - 摘要中的 added / renamed / copied / modified / deleted 与文件树使用同一状态模型，重命名不会计入 added 或 modified。
+- **自动分支名**：纯本地、无 AI/网络。每行一个正则，首个捕获组作为分组 key，第一个匹配的规则生效；
+  默认内置 `#单号` 与 `JIRA-123` 两条模板规则，可删改。
+- 分支模板支持 `{user}`、`{author}`、`{baseBranch}`、`{group}`、`{shortHash}`、`{date}`，
+  并自动合法化为 Git ref（空格、`..`、`@{`、`.lock`、首尾点、超长等）。
+- 可单独配置默认分支名，以及无匹配提交的处理：保持当前目标 / 使用默认分支 / 每个提交单独分支。
+- 弹窗内提供 **Auto assign**；也可设置打开弹窗时自动填。自动填不会覆盖本次手动改过的目标。
 - 双击文件、Ctrl+D 或 Show Diff 打开原生 IntelliJ diff；选中提交时不再自动计算 diff。
 - 支持 `Push tags`、`Run Git hooks`、`Force with lease`。
 - 支持 GitLab push options（`merge_request.create`、`merge_request.target=hotfix`
@@ -279,7 +301,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.0.5.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.1.0.zip`。
 
 ### 已知限制
 
@@ -290,6 +312,9 @@ gradlew.bat clean test build buildPlugin
 - Git 不能只推送中间某个提交而跳过祖先；插件会警告，不会自动改写历史。
 - push options 会应用到本次操作的所有目标分支。
 - 不自动提交、不自动推送、不修改全局 Git 配置。
+- 自动分组是确定性的正则/模板逻辑，不使用 AI；同组提交中间夹着其它组提交时，Git 仍会把中间
+  提交带到目标分支，弹窗会警告，但不会改写历史。
+- 无匹配时选择“保持当前目标”不会改动任何行；正则匹配的是 commit subject，不是完整提交信息。
 
 ### 许可
 

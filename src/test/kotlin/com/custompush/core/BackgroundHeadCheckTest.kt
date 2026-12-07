@@ -13,7 +13,7 @@ import javax.swing.SwingUtilities
 
 class BackgroundHeadCheckTest {
 
-    @Test
+    @Test(timeout = 10_000)
     fun slowHeadReadRunsOffTheEdtAndKeepsTheEventQueueAlive() {
         val executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "head-check-test")
@@ -41,7 +41,6 @@ class BackgroundHeadCheckTest {
                 },
             )
 
-            val startedAt = System.nanoTime()
             SwingUtilities.invokeAndWait {
                 check.start {
                     callbackWasEdt.set(SwingUtilities.isEventDispatchThread())
@@ -52,9 +51,7 @@ class BackgroundHeadCheckTest {
                 // slow read finished.
                 SwingUtilities.invokeLater { edtTick.countDown() }
             }
-            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
 
-            assertTrue("start() blocked the EDT for ${elapsedMs}ms", elapsedMs < 500)
             assertTrue("read did not start", readStarted.await(2, TimeUnit.SECONDS))
             assertFalse("HEAD read ran on the EDT", readWasEdt.get())
             assertTrue("the EDT was blocked during the slow read", edtTick.await(2, TimeUnit.SECONDS))

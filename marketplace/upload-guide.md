@@ -1,4 +1,4 @@
-# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.0.5
+# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.1.0
 
 This guide is for the first public release. **Do not publish or upload until the
 owner has reviewed the signed ZIP and the listing text.** No secrets belong in this
@@ -36,7 +36,7 @@ Notes:
 | --- | --- |
 | Plugin ID | `com.custompush.multibranch` |
 | Name | Custom Multi-Branch Push |
-| Version | 1.0.5 |
+| Version | 1.1.0 |
 | License | MIT |
 | Vendor | `razerdp` |
 | Supported IDEs | 2025.2 (252) through 2026.3 (263.*) |
@@ -52,7 +52,7 @@ publication.
 - **Tagline / short description:** Push selected commits to different remote
   branches in one Git push flow.
 - **Description:** use `marketplace/description.html`.
-- **Change notes for 1.0.5:** use `marketplace/change-notes.html`.
+- **Change notes for 1.1.0:** use `marketplace/change-notes.html`.
 - **Category:** Version Control.
 - **Tags:** git, push, branches, merge request, gitlab, vcs.
 - **License:** MIT.
@@ -78,11 +78,12 @@ not use JetBrains product artwork.
 
 Upload the 1280×800 PNGs in this order:
 
-1. `marketplace/screenshots/01-main-tree.png` — main dialog with a commit selected and
-   the changed-files tree.
-2. `marketplace/screenshots/02-options.png` — push options including
-   `Target hotfix` and `Target formal`.
-3. `marketplace/screenshots/03-settings.png` — **Settings | Tools | Custom Push**.
+1. `marketplace/screenshots/01-main-tree.png` — main dialog with a commit selected,
+   the changed-files tree and the Auto assign button.
+2. `marketplace/screenshots/02-options.png` — push options and the Auto assign entry
+   point, including `Target hotfix` and `Target formal`.
+3. `marketplace/screenshots/03-settings.png` — **Settings | Tools | Custom Push**,
+   including the Auto branch naming section.
 4. `marketplace/screenshots/04-native-diff.png` — native diff opened from the file
    tree (optional; include only if captured).
 
@@ -95,23 +96,21 @@ mouse or keyboard automation was used.
 
 ## Release status
 
-**1.0.2 is live on the Marketplace.** **1.0.4 is submitted for review
-(hasUnapprovedUpdate = true).** Do not replace or update the 1.0.4 submission
-while it is in review. 1.0.3 and 1.0.4 source/tags are already on GitHub; 1.0.5
-is the next release candidate. Upload 1.0.5 only after the 1.0.4 review is complete
-and the owner explicitly approves the next release. The 1.0.2, 1.0.3 and 1.0.4
-signed/unsigned ZIPs are preserved locally and must not be deleted.
+**1.0.4 is live on the Marketplace.** 1.0.5 is built and retained locally but
+was not uploaded. 1.1.0 is the next release candidate. Do not upload 1.1.0 until
+the owner explicitly approves it. The 1.0.2, 1.0.3, 1.0.4 and 1.0.5 signed/unsigned
+ZIPs are preserved locally and must not be deleted.
 
 ## First upload (manual)
 
-The first version (1.0.2) was submitted manually. For the subsequent 1.0.5
-release, use the Marketplace console or the Gradle task below after 1.0.4 is
-approved:
+The first version (1.0.2) was submitted manually. For the subsequent 1.1.0
+release, use the Marketplace console or the Gradle task below after owner
+approval:
 
 1. Sign in at <https://plugins.jetbrains.com/> with the vendor account.
 2. Open **Upload plugin** in the vendor console.
 3. Upload the **signed** ZIP:
-   `build/distributions/custom-multi-branch-push-1.0.5-signed.zip`
+   `build/distributions/custom-multi-branch-push-1.1.0-signed.zip`
 4. Paste the listing content and change notes from this directory.
 5. Add the screenshots and verify the icons render in both light and dark themes.
 6. Select **free** / **non-trader**, MIT license, public source and issue links.

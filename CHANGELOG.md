@@ -4,6 +4,38 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.1.0] - 2026-12-07
+
+### Added
+
+- Deterministic auto branch naming: one regex per line, first capture group is the
+  group key, first matching pattern wins. Defaults cover `#ticket` and `JIRA-123`;
+  users can edit, add or remove rules.
+- Branch templates with `{user}`, `{author}`, `{baseBranch}`, `{group}`,
+  `{shortHash}` and `{date}` placeholders. `{user}` falls back from Git
+  `user.name` to the email prefix and then `user`.
+- Git-ref legalization for spaces, slashes, `..`, `@{`, `.lock`, leading/trailing
+  dots, invalid characters and overlong names, with default-branch and
+  `custom_push_<shortHash>` fallbacks.
+- Configurable default branch name and unmatched-commit behavior: keep target,
+  use the default branch, or create one branch per unmatched commit.
+- Auto assign button and optional auto-fill on dialog open. Manually edited target
+  rows are preserved across Auto assign and refresh.
+- Settings migration to version 3; existing presets and 1.0.x settings are kept.
+
+### Fixed
+
+- Repository lookup for the action now runs on a background task instead of the
+  EDT, fixing the IntelliJ 2025.3 "Do not call synchronous repository update in
+  EDT" warning. A static regression guard covers the action call shape.
+- The dialog loads snapshots off the EDT while showing progress.
+
+### Preserved
+
+- Per-commit target branches, multi-branch pushes, push options, tags, hooks,
+  force-with-lease, async HEAD validation, bounded Git output and strict text
+  decoding from 1.0.5.
+
 ## [1.0.5] - 2026-12-07
 
 ### Fixed

@@ -1,5 +1,6 @@
 package com.custompush.git
 
+import com.custompush.core.AutoBranchIdentity
 import com.custompush.core.CommitFileChange
 import com.custompush.core.CommitInfo
 import com.intellij.openapi.project.Project
@@ -73,6 +74,7 @@ class GitGateway(private val project: Project) {
         val branchesByRemote = readRemoteBranches(repository)
         val localBranchNames = readLocalBranches(repository)
         val commits = loadCommits(repository, upstreamLocalName, branch)
+        val identity = readGitIdentity(repository)
 
         return GitSnapshot(
             repositoryName = repository.root.name,
@@ -87,7 +89,24 @@ class GitGateway(private val project: Project) {
             localBranchNames = localBranchNames,
             defaultTargetBranch = defaultTargetBranch,
             commits = commits,
+            identity = identity,
         )
+    }
+
+    fun readGitIdentity(repository: GitRepository): AutoBranchIdentity {
+        val root = repositoryRoot(repository)
+        return AutoBranchIdentity(
+            userName = readGitConfig(root, "user.name"),
+            userEmail = readGitConfig(root, "user.email"),
+        )
+    }
+
+    private fun readGitConfig(root: Path, key: String): String? {
+        val result = cli.run(root, listOf("config", "--get", key), GitCli.HEAD_TIMEOUT_MS)
+        if (result.startFailed || result.timedOut || result.outputReadFailed || result.exitCode != 0) {
+            return null
+        }
+        return result.stdout.trim().takeIf { it.isNotEmpty() }
     }
 
     private fun loadCommits(

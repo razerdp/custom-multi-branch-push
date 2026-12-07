@@ -1,9 +1,16 @@
 package com.custompush.settings
 
+import com.custompush.core.AutoBranchConfig
+import com.custompush.core.AutoBranchIdentity
+import com.custompush.core.AutoBranchNaming
+import com.custompush.core.NoMatchBehavior
 import com.intellij.openapi.options.Configurable
+import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextArea
+import com.intellij.ui.components.JBTextField
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.FormBuilder
 import com.intellij.util.ui.JBUI
@@ -12,9 +19,11 @@ import java.awt.Dimension
 import java.awt.FlowLayout
 import javax.swing.AbstractCellEditor
 import javax.swing.JButton
+import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JTable
+import javax.swing.event.DocumentEvent
 import javax.swing.table.AbstractTableModel
 import javax.swing.table.TableCellEditor
 
@@ -59,6 +68,13 @@ class CustomPushConfigurable : Configurable {
         private val tagsCheck = JBCheckBox("Push tags by default")
         private val hooksCheck = JBCheckBox("Run Git hooks by default")
         private val continueCheck = JBCheckBox("Continue pushing remaining branches after a failure")
+        private val autoNamingCheck = JBCheckBox("Enable automatic branch naming")
+        private val autoOnOpenCheck = JBCheckBox("Auto assign when the push dialog opens")
+        private val groupPatternsArea = JBTextArea(5, 60)
+        private val branchTemplateField = JBTextField()
+        private val defaultBranchField = JBTextField()
+        private val noMatchCombo = JComboBox(NoMatchBehavior.entries.toTypedArray())
+        private val autoPreview = JBLabel("")
 
         val component: JComponent
 
@@ -72,7 +88,16 @@ class CustomPushConfigurable : Configurable {
             table.columnModel.getColumn(0).cellEditor = BooleanCellEditor()
 
             val scroll = JBScrollPane(table)
-            scroll.preferredSize = Dimension(640, 180)
+            scroll.preferredSize = Dimension(640, 120)
+            scroll.maximumSize = Dimension(Int.MAX_VALUE, 120)
+
+            groupPatternsArea.lineWrap = true
+            groupPatternsArea.wrapStyleWord = true
+            val patternsScroll = JBScrollPane(groupPatternsArea)
+            patternsScroll.preferredSize = Dimension(640, 70)
+            patternsScroll.maximumSize = Dimension(Int.MAX_VALUE, 70)
+            defaultBranchField.emptyText.text = "Empty = the current upstream/default target"
+            branchTemplateField.emptyText.text = AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE
 
             val buttons = JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
                 add(JButton("Add").apply {
@@ -104,7 +129,39 @@ class CustomPushConfigurable : Configurable {
                 .addComponent(tagsCheck)
                 .addComponent(hooksCheck)
                 .addComponent(continueCheck)
+                .addSeparator(JBUI.scale(12))
+                .addComponent(JBLabel("Auto branch naming"))
+                .addComponent(autoNamingCheck)
+                .addComponent(autoOnOpenCheck)
+                .addComponent(JBLabel("Group patterns (one regex per line; the first capture group is the group key):"))
+                .addComponent(patternsScroll)
+                .addComponent(JBLabel("Branch name template:"))
+                .addComponent(branchTemplateField)
+                .addComponent(JBLabel("Default branch name (supports the same placeholders; empty keeps the current default):"))
+                .addComponent(defaultBranchField)
+                .addComponent(JBLabel("When no pattern matches:"))
+                .addComponent(noMatchCombo)
+                .addComponent(
+                    JBLabel(
+                        "Placeholders: {user}, {author}, {baseBranch}, {group}, {shortHash}, {date}. " +
+                            "The first matching pattern wins; invalid patterns are ignored.",
+                    ),
+                )
+                .addComponent(autoPreview)
                 .panel
+
+            autoNamingCheck.addActionListener { updateAutoControls() }
+            autoOnOpenCheck.addActionListener { updatePreview() }
+            noMatchCombo.addActionListener { updatePreview() }
+            groupPatternsArea.document.addDocumentListener(object : DocumentAdapter() {
+                override fun textChanged(e: DocumentEvent) = updatePreview()
+            })
+            branchTemplateField.document.addDocumentListener(object : DocumentAdapter() {
+                override fun textChanged(e: DocumentEvent) = updatePreview()
+            })
+            defaultBranchField.document.addDocumentListener(object : DocumentAdapter() {
+                override fun textChanged(e: DocumentEvent) = updatePreview()
+            })
         }
 
         fun reset(state: CustomPushSettings.State) {
@@ -112,18 +169,68 @@ class CustomPushConfigurable : Configurable {
             tagsCheck.isSelected = state.pushTagsByDefault
             hooksCheck.isSelected = state.runGitHooksByDefault
             continueCheck.isSelected = state.continueOnError
+            autoNamingCheck.isSelected = state.autoBranchNamingEnabled
+            autoOnOpenCheck.isSelected = state.autoAssignOnOpen
+            groupPatternsArea.text = state.groupPatterns
+            branchTemplateField.text = state.branchNameTemplate
+            defaultBranchField.text = state.defaultBranchName
+            noMatchCombo.selectedItem = NoMatchBehavior.fromName(state.noMatchBehavior)
+            updateAutoControls()
         }
 
         fun toState(): CustomPushSettings.State = CustomPushSettings.State().also { state ->
             state.pushTagsByDefault = tagsCheck.isSelected
             state.runGitHooksByDefault = hooksCheck.isSelected
             state.continueOnError = continueCheck.isSelected
+            state.autoBranchNamingEnabled = autoNamingCheck.isSelected
+            state.autoAssignOnOpen = autoOnOpenCheck.isSelected
+            state.groupPatterns = groupPatternsArea.text
+            state.branchNameTemplate = branchTemplateField.text
+            state.defaultBranchName = defaultBranchField.text
+            state.noMatchBehavior = (noMatchCombo.selectedItem as? NoMatchBehavior ?: NoMatchBehavior.KEEP).name
             state.lastOtherOptions = CustomPushSettings.getInstance().state.lastOtherOptions
             // Keep the migration version: applying the settings page must not
             // re-add presets the user intentionally removed.
             state.settingsVersion = CustomPushSettings.getInstance().state.settingsVersion
             state.presets = presetModel.toPresets()
         }
+
+        private fun updateAutoControls() {
+            val enabled = autoNamingCheck.isSelected
+            autoOnOpenCheck.isEnabled = enabled
+            groupPatternsArea.isEnabled = enabled
+            branchTemplateField.isEnabled = enabled
+            defaultBranchField.isEnabled = enabled
+            noMatchCombo.isEnabled = enabled
+            updatePreview()
+        }
+
+        private fun updatePreview() {
+            val config = AutoBranchConfig(
+                enabled = autoNamingCheck.isSelected,
+                patternsText = groupPatternsArea.text,
+                branchTemplate = branchTemplateField.text,
+                defaultBranchName = defaultBranchField.text,
+                noMatchBehavior = noMatchCombo.selectedItem as? NoMatchBehavior ?: NoMatchBehavior.KEEP,
+            )
+            val preview = AutoBranchNaming.preview(
+                config = config,
+                identity = AutoBranchIdentity("demo_user", "demo@example.com"),
+            )
+            val invalid = AutoBranchNaming.compilePatterns(config.patternsText).invalidLines
+            val suffix = if (invalid.isEmpty()) {
+                ""
+            } else {
+                "<br><font color='#B35C00'>Ignored invalid pattern(s): " +
+                    invalid.joinToString("; ") { escapeHtml(it) } + "</font>"
+            }
+            autoPreview.text = "<html>Preview: <b>${escapeHtml(preview)}</b>$suffix</html>"
+        }
+
+        private fun escapeHtml(value: String): String = value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
     }
 
     private class PresetTableModel : AbstractTableModel() {
