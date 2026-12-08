@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.2.4] - 2026-12-08
+
+### Changed
+
+- Signed build only: the code, settings, UI and screenshots are identical to 1.2.3,
+  with no feature or behaviour changes. 1.2.3 was published to the Marketplace as an
+  unsigned package, so the IDE could not verify its author; 1.2.4 is signed with the
+  same certificate as the earlier releases, so the author and the archive integrity
+  can be verified.
+- Version 1.2.4; plugin manifest, README, change notes and Marketplace upload guide
+  updated. The 1.2.3 package, tag and screenshots are unchanged.
+
 ## [1.2.3] - 2026-12-08
 
 ### Changed

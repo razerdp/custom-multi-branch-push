@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.2.3"
+version = "1.2.4"
 
 repositories {
     mavenCentral()
@@ -53,12 +53,11 @@ intellijPlatform {
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.2.3 — single-choice MR target and a tidier push option layout</b></p>
+            <p><b>1.2.4 — signed build, functionally identical to 1.2.3</b></p>
             <ul>
-              <li>The merge request target is now a single-choice dropdown (None plus the configured target presets) instead of several ticked options, so one push can no longer request multiple targets. The other push options remain checkboxes.</li>
-              <li>The option block is rearranged into aligned rows: the Push tags / Run Git hooks / Force with lease / Clean branches toggles on one row, the MR target dropdown on its own row, and the remaining push options in a three-column grid, followed by Other options and the status line. Spacing and column widths are consistent, and the block follows the IDE light/dark theme.</li>
-              <li>In clean mode the MR target dropdown is disabled, because a clean branch is always pushed to the upstream base branch.</li>
-              <li>Remembered selections keep working: a target saved by an earlier version as a ticked option is restored into the dropdown.</li>
+              <li>No feature or behaviour changes: the code, settings, UI and screenshots are the same as 1.2.3.</li>
+              <li>1.2.4 is a signed build. The 1.2.3 update was published without a signature, so the IDE could not verify the package author. 1.2.4 is signed with the same certificate as the earlier releases, so the IDE can verify the author and the archive integrity.</li>
+              <li>Installing 1.2.4 from the Marketplace simply replaces 1.2.3 with the signed package; nothing has to be reconfigured.</li>
             </ul>
         """.trimIndent()
 

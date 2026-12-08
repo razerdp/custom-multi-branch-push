@@ -1,4 +1,4 @@
-# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.2.3
+# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.2.4
 
 This guide is for the first public release. **Do not publish or upload until the
 owner has reviewed the signed ZIP and the listing text.** No secrets belong in this
@@ -36,7 +36,7 @@ Notes:
 | --- | --- |
 | Plugin ID | `com.custompush.multibranch` |
 | Name | Custom Multi-Branch Push |
-| Version | 1.2.3 |
+| Version | 1.2.4 |
 | License | MIT |
 | Vendor | `razerdp` |
 | Supported IDEs | 2025.2 (252) through 2026.3 (263.*) |
@@ -52,7 +52,7 @@ publication.
 - **Tagline / short description:** Push selected commits to different remote
   branches in one Git push flow.
 - **Description:** use `marketplace/description.html`.
-- **Change notes for 1.2.3:** use `marketplace/change-notes.html`.
+- **Change notes for 1.2.4:** use `marketplace/change-notes.html`.
 - **Category:** Version Control.
 - **Tags:** git, push, branches, merge request, gitlab, vcs.
 - **License:** MIT.
@@ -101,24 +101,26 @@ automation was used.
 
 ## Release status
 
-**1.0.4 is live on the Marketplace.** 1.0.5 and 1.1.0 are built and retained
-locally but were not uploaded. 1.2.2 was uploaded and is pending review. 1.2.3 is
-the next release candidate. Do not upload 1.2.3 until the 1.2.2 review finishes and
-the owner explicitly approves it. The 1.0.2, 1.0.3, 1.0.4, 1.0.5, 1.1.0, clean 1.2.0,
-clean 1.2.1 and 1.2.2 signed/unsigned ZIPs are preserved locally and must not be
+**1.2.3 is live on the Marketplace, published as an unsigned package.** 1.2.4 has
+the same code, settings, UI and screenshots, and differs only in being signed, so
+the IDE can verify the author and the archive integrity. 1.2.4 is the next release
+candidate. Do not upload 1.2.4 until the owner explicitly approves it. 1.0.5 and
+1.1.0 were built and retained locally but were not uploaded, and 1.2.2 was uploaded
+and superseded by 1.2.3. The 1.0.2, 1.0.3, 1.0.4, 1.0.5, 1.1.0, clean 1.2.0, clean
+1.2.1, 1.2.2 and 1.2.3 signed/unsigned ZIPs are preserved locally and must not be
 deleted. The published `v1.2.0` Git tag is the earlier stacked release; `v1.2.1` is
 the clean branch release and must keep its tag and package.
 
 ## First upload (manual)
 
-The first version (1.0.2) was submitted manually. For the subsequent 1.2.3
+The first version (1.0.2) was submitted manually. For the subsequent 1.2.4
 release, use the Marketplace console or the Gradle task below after owner
 approval:
 
 1. Sign in at <https://plugins.jetbrains.com/> with the vendor account.
 2. Open **Upload plugin** in the vendor console.
 3. Upload the **signed** ZIP:
-   `build/distributions/custom-multi-branch-push-1.2.3-signed.zip`
+   `build/distributions/custom-multi-branch-push-1.2.4-signed.zip`
 4. Paste the listing content and change notes from this directory.
 5. Add the screenshots and verify the icons render in both light and dark themes.
 6. Select **free** / **non-trader**, MIT license, public source and issue links.
@@ -173,7 +175,7 @@ The repository `.gitignore` excludes `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`
 
 ## Pre-upload checklist
 
-- [ ] `gradlew.bat clean test build buildPlugin` passes (1.2.3 suite including
+- [ ] `gradlew.bat clean test build buildPlugin` passes (1.2.4 suite including
       single-target selection, remembered-option, reminder and clean-branch tests).
 - [ ] `gradlew.bat signPlugin` produces the signed ZIP.
 - [ ] Plugin Verifier reports Compatible for 2025.2 (252) and 2026.3 (263.*).
