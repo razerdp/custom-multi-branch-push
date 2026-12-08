@@ -4,6 +4,7 @@ import com.custompush.core.PushOptionSelection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,9 +14,10 @@ class PushOptionHistoryTest {
         pushTags: Boolean = true,
         runGitHooks: Boolean = false,
         forceWithLease: Boolean = true,
-        values: List<String> = listOf("merge_request.create", "merge_request.target=formal"),
+        values: List<String> = listOf("merge_request.create"),
         other: String = "--no-thin -o ci.skip",
-    ) = PushOptionSelection(pushTags, runGitHooks, forceWithLease, values, other)
+        target: String? = "formal",
+    ) = PushOptionSelection(pushTags, runGitHooks, forceWithLease, values, other, target)
 
     @Test
     fun noHistoryFallsBackToDefaultsAndEnabledPresets() {
@@ -32,10 +34,8 @@ class PushOptionHistoryTest {
         assertTrue(initial.pushTags)
         assertFalse(initial.runGitHooks)
         assertFalse(initial.forceWithLease)
-        assertEquals(
-            listOf("merge_request.create", "merge_request.target=hotfix"),
-            initial.pushOptionValues,
-        )
+        assertEquals(listOf("merge_request.create"), initial.pushOptionValues)
+        assertEquals("hotfix", initial.mrTarget)
         assertEquals("--no-thin", initial.otherOptionsText)
     }
 
@@ -52,6 +52,7 @@ class PushOptionHistoryTest {
             listOf("merge_request.create", "merge_request.target=formal"),
             state.lastUsedPushOptionValues,
         )
+        assertEquals(listOf("merge_request.create"), CustomPushSettings.initialSelection(state).pushOptionValues)
         assertEquals("--no-thin -o ci.skip", state.lastUsedOtherOptions)
         // The legacy field stays in sync for an older build opening the same XML.
         assertEquals("--no-thin -o ci.skip", state.lastOtherOptions)
@@ -65,10 +66,48 @@ class PushOptionHistoryTest {
         val state = CustomPushSettings.defaultState()
         CustomPushSettings.saveLastUsedOptions(
             state,
-            selection(values = listOf(" -o ci.skip ", "ci.skip", "--push-option=merge_request.draft", "")),
+            selection(
+                values = listOf(" -o ci.skip ", "ci.skip", "--push-option=merge_request.draft", ""),
+                target = null,
+            ),
         )
 
         assertEquals(listOf("ci.skip", "merge_request.draft"), state.lastUsedPushOptionValues)
+        assertNull(CustomPushSettings.initialSelection(state).mrTarget)
+    }
+
+    @Test
+    fun targetOptionsComeFromPresetsAndAreDeduplicated() {
+        val state = CustomPushSettings.defaultState().apply {
+            presets.add(CustomPushSettings.PushOptionPreset("Target release", "mr.target=release/1.0"))
+            presets.add(CustomPushSettings.PushOptionPreset("Duplicate formal", "merge_request.target=formal"))
+        }
+
+        assertEquals(
+            listOf("master", "hotfix", "formal", "release/1.0"),
+            CustomPushSettings.targetOptions(state),
+        )
+    }
+
+    @Test
+    fun legacyMultipleTargetsBecomeOneSingleSelection() {
+        val state = CustomPushSettings.defaultState().apply {
+            lastUsedOptionsPresent = true
+            lastUsedPushOptionValues = mutableListOf(
+                "merge_request.create",
+                "merge_request.target=hotfix",
+                "merge_request.target=formal",
+            )
+        }
+
+        val initial = CustomPushSettings.initialSelection(state)
+
+        assertEquals("formal", initial.mrTarget)
+        assertEquals(listOf("merge_request.create"), initial.pushOptionValues)
+        assertEquals(
+            listOf("merge_request.create", "merge_request.target=formal"),
+            initial.toPushOptionValues(),
+        )
     }
 
     @Test
@@ -85,6 +124,7 @@ class PushOptionHistoryTest {
             forceWithLease = !saved.forceWithLease,
             pushOptionValues = listOf("ci.skip"),
             otherOptionsText = "--dry-run",
+            mrTarget = "hotfix",
         )
         assertNotEquals(saved, editedControls)
 
@@ -109,6 +149,7 @@ class PushOptionHistoryTest {
         assertTrue(initial.runGitHooks)
         assertFalse(initial.forceWithLease)
         assertTrue(initial.pushOptionValues.isEmpty())
+        assertNull(initial.mrTarget)
         assertEquals("", initial.otherOptionsText)
     }
 
@@ -124,5 +165,6 @@ class PushOptionHistoryTest {
         assertTrue(initial.runGitHooks)
         assertFalse(initial.forceWithLease)
         assertEquals(emptyList<String>(), initial.pushOptionValues)
+        assertNull(initial.mrTarget)
     }
 }

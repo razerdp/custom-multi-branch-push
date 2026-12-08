@@ -20,6 +20,7 @@ import com.custompush.git.LiveHeadState
 import com.custompush.git.GitSnapshot
 import com.custompush.git.PreparedCleanGroup
 import com.custompush.settings.CustomPushSettings
+import com.intellij.ide.ui.laf.darcula.ui.DarculaComboBoxUI
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.progress.ProgressIndicator
@@ -49,6 +50,7 @@ import java.awt.Insets
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.JButton
+import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
@@ -63,6 +65,14 @@ data class PushRequest(
     val options: PushOptions,
     val cleanRequest: CleanPushRequest? = null,
 )
+
+/**
+ * One choice of the single-select MR-target dropdown. A null [value] is the
+ * "None" entry, which emits no `merge_request.target` push option.
+ */
+private data class MrTargetChoice(val value: String?) {
+    override fun toString(): String = value ?: "None"
+}
 
 /** Prepared clean branches, their base and the options confirmed in the preview. */
 data class CleanPushRequest(
@@ -115,6 +125,22 @@ class CustomPushDialog(
         readHead = { gateway.readHeadState(repository) },
     )
     private val initialSelection = CustomPushSettings.initialSelection(settings.state)
+    private val targetChoices = CustomPushSettings.targetOptions(settings.state).toMutableList()
+    private val mrTargetLabel = JBLabel("MR target:")
+    private val mrTargetCombo = JComboBox<MrTargetChoice>().apply {
+        addItem(MrTargetChoice(null))
+        val remembered = initialSelection.mrTarget
+        if (remembered != null && remembered !in targetChoices) targetChoices.add(remembered)
+        targetChoices.forEach { addItem(MrTargetChoice(it)) }
+        selectedItem = MrTargetChoice(remembered)
+        maximumRowCount = 12
+        // A non-editable JComboBox is painted with the platform's combo fill,
+        // which is one step lighter than the flat JBTextField below it. Reuse
+        // the current theme's text-field colour and drop the arrow's own fill
+        // so the selector reads as the same kind of input in light and dark.
+        background = JBColor.namedColor("TextField.background", UIUtil.getTextFieldBackground())
+        (ui as? DarculaComboBoxUI)?.setPaintArrowButton(false)
+    }
     private val tagsCheck = JBCheckBox("Push tags").apply {
         isSelected = initialSelection.pushTags
     }
@@ -127,7 +153,10 @@ class CustomPushDialog(
     private val cleanCheck = JBCheckBox("Clean branches (one MR per ticket)").apply {
         toolTipText = "Rebuild each ticket's commits from the base branch, preview the clean SHA, then push. " +
             "Other tickets' commits are not included."
-        addActionListener { updateSummary() }
+        addActionListener {
+            updateSummary()
+            updateMrTargetEnabled()
+        }
     }
     private val otherOptionsField = JBTextField(initialSelection.otherOptionsText)
     private val presetChecks: List<Pair<String, JBCheckBox>> = buildPresetChecks()
@@ -145,6 +174,7 @@ class CustomPushDialog(
         tableModel.onChange = { updateSummary() }
         updateHeader()
         updateSummary()
+        updateMrTargetEnabled()
         if (snapshot.commits.isNotEmpty()) {
             table.setRowSelectionInterval(0, 0)
             if (settings.state.autoBranchNamingEnabled && settings.state.autoAssignOnOpen) {
@@ -241,7 +271,7 @@ class CustomPushDialog(
             pushTags = tagsCheck.isSelected,
             runHooks = hooksCheck.isSelected,
             forceWithLease = forceCheck.isSelected,
-            pushOptionValues = presetChecks.filter { it.second.isSelected }.map { it.first },
+            pushOptionValues = selectedPushOptionValues(),
             otherOptionsText = otherOptionsField.text,
         )
     } catch (ex: IllegalArgumentException) {
@@ -249,14 +279,45 @@ class CustomPushDialog(
         null
     }
 
-    /** The exact controls the user sees, before the free-form text is parsed. */
+    private fun selectedPresetValues(): List<String> =
+        presetChecks.filter { it.second.isSelected }.map { it.first }
+
+    private fun selectedMrTarget(): String? =
+        (mrTargetCombo.selectedItem as? MrTargetChoice)?.value
+
+    private fun selectedPushOptionValues(): List<String> =
+        PushOptionSelection(
+            pushOptionValues = selectedPresetValues(),
+            mrTarget = selectedMrTarget(),
+        ).toPushOptionValues()
+
+    /**
+     * The exact controls the user sees, before the free-form text is parsed.
+     * The single-select target is kept apart from the checked preset values.
+     */
     private fun currentSelection(): PushOptionSelection = PushOptionSelection(
         pushTags = tagsCheck.isSelected,
         runGitHooks = hooksCheck.isSelected,
         forceWithLease = forceCheck.isSelected,
-        pushOptionValues = presetChecks.filter { it.second.isSelected }.map { it.first },
+        pushOptionValues = selectedPresetValues(),
         otherOptionsText = otherOptionsField.text,
+        mrTarget = selectedMrTarget(),
     )
+
+    /**
+     * Clean mode always rewrites the MR target to the upstream base, so the
+     * selector is disabled there and its value is ignored by the clean push.
+     */
+    private fun updateMrTargetEnabled() {
+        val enabled = !cleanCheck.isSelected
+        mrTargetCombo.isEnabled = enabled
+        mrTargetLabel.isEnabled = enabled
+        mrTargetCombo.toolTipText = if (enabled) {
+            "Optional push option: -o merge_request.target=<branch>. None omits it."
+        } else {
+            "Clean branches always target the upstream base; this selector is ignored."
+        }
+    }
 
     /**
      * Saves the confirmed selection for the next dialog. Only PUSH calls this;
@@ -308,7 +369,8 @@ class CustomPushDialog(
         val checks = LinkedHashMap<String, JBCheckBox>()
         for (preset in settings.state.presets) {
             val value = CustomPushSettings.normalizeOption(preset.option)
-            if (value.isEmpty()) continue
+            // Merge-request targets are one single-select dropdown, not checkboxes.
+            if (value.isEmpty() || MrTargetReminder.targetInOption(value) != null) continue
             checks.getOrPut(value) {
                 JBCheckBox("-o $value").apply {
                     isSelected = value in selectedValues
@@ -319,6 +381,7 @@ class CustomPushDialog(
         // A remembered value can outlive its preset. Keep it visible and
         // selected instead of silently dropping it from the next push.
         for (value in initialSelection.pushOptionValues) {
+            if (MrTargetReminder.targetInOption(value) != null) continue
             checks.getOrPut(value) {
                 JBCheckBox("-o $value").apply {
                     isSelected = true
@@ -660,67 +723,91 @@ class CustomPushDialog(
 
     private fun createOptionsPanel(): JComponent {
         val root = JPanel(GridBagLayout())
-        root.border = JBUI.Borders.empty(10, 10, 6, 10)
+        root.border = JBUI.Borders.empty(10, 10, 8, 10)
 
-        val flags = JPanel(FlowLayout(FlowLayout.LEFT, 12, 0))
+        val flags = JPanel(FlowLayout(FlowLayout.LEFT, 16, 0))
         flags.add(tagsCheck)
         flags.add(hooksCheck)
         flags.add(forceCheck)
         flags.add(cleanCheck)
 
-        val presetGrid = JPanel(GridLayout(0, 3, 12, 4))
+        // Six non-target presets by default: an even two-row, three-column grid
+        // with equal cells and consistent leading edges.
+        val presetGrid = JPanel(GridLayout(0, 3, 16, 6))
         presetChecks.forEach { presetGrid.add(it.second) }
+        mrTargetCombo.preferredSize = Dimension(JBUI.scale(220), mrTargetCombo.preferredSize.height)
 
         val gbc = GridBagConstraints()
+
+        // Top toggles.
         gbc.gridx = 0
         gbc.gridy = 0
         gbc.gridwidth = 2
         gbc.weightx = 1.0
         gbc.fill = GridBagConstraints.HORIZONTAL
-        gbc.anchor = GridBagConstraints.NORTHWEST
-        gbc.insets = Insets(0, 0, 6, 0)
+        gbc.anchor = GridBagConstraints.WEST
+        gbc.insets = Insets(0, 0, 10, 0)
         root.add(flags, gbc)
 
-        // The label is anchored to the top of the checkbox grid, not centered
-        // vertically across its three rows (the old BorderLayout.WEST bug).
+        // MR target: one dropdown, left-aligned with the checkbox grid below.
         gbc.gridy = 1
         gbc.gridwidth = 1
+        gbc.gridx = 0
+        gbc.weightx = 0.0
+        gbc.fill = GridBagConstraints.NONE
+        gbc.anchor = GridBagConstraints.WEST
+        gbc.insets = Insets(0, 0, 8, 12)
+        root.add(mrTargetLabel, gbc)
+
+        gbc.gridx = 1
+        gbc.weightx = 1.0
+        gbc.fill = GridBagConstraints.NONE
+        gbc.anchor = GridBagConstraints.WEST
+        gbc.insets = Insets(0, 0, 8, 0)
+        root.add(mrTargetCombo, gbc)
+
+        // Non-target push options.
+        gbc.gridx = 0
+        gbc.gridy = 2
         gbc.weightx = 0.0
         gbc.fill = GridBagConstraints.NONE
         gbc.anchor = GridBagConstraints.NORTHWEST
-        gbc.insets = Insets(3, 0, 0, 12)
+        gbc.insets = Insets(2, 0, 8, 12)
         root.add(JBLabel("Push options:"), gbc)
 
         gbc.gridx = 1
         gbc.weightx = 1.0
         gbc.fill = GridBagConstraints.HORIZONTAL
-        gbc.insets = Insets(0, 0, 0, 0)
+        gbc.anchor = GridBagConstraints.WEST
+        gbc.insets = Insets(0, 0, 8, 0)
         root.add(presetGrid, gbc)
 
+        // Free-form options.
         gbc.gridx = 0
-        gbc.gridy = 2
+        gbc.gridy = 3
         gbc.weightx = 0.0
         gbc.fill = GridBagConstraints.NONE
         gbc.anchor = GridBagConstraints.WEST
-        gbc.insets = Insets(7, 0, 0, 12)
+        gbc.insets = Insets(0, 0, 8, 12)
         root.add(JBLabel("Other options:"), gbc)
 
         gbc.gridx = 1
         gbc.weightx = 1.0
         gbc.fill = GridBagConstraints.HORIZONTAL
-        gbc.insets = Insets(7, 0, 0, 0)
+        gbc.anchor = GridBagConstraints.WEST
+        gbc.insets = Insets(0, 0, 8, 0)
         root.add(otherOptionsField, gbc)
 
         gbc.gridx = 0
-        gbc.gridy = 3
+        gbc.gridy = 4
         gbc.gridwidth = 2
         gbc.weightx = 1.0
         gbc.fill = GridBagConstraints.HORIZONTAL
         gbc.anchor = GridBagConstraints.WEST
-        gbc.insets = Insets(6, 0, 0, 0)
+        gbc.insets = Insets(4, 0, 0, 0)
         root.add(statusLabel, gbc)
 
-        gbc.gridy = 4
+        gbc.gridy = 5
         gbc.insets = Insets(3, 0, 0, 0)
         root.add(summaryLabel, gbc)
         return root

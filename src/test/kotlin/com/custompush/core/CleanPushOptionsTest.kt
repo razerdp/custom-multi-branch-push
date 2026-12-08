@@ -117,6 +117,22 @@ class CleanPushOptionsTest {
     }
 
     @Test
+    fun singleSelectTargetIsStillOverriddenByTheCleanBase() {
+        val selection = PushOptionSelection(
+            pushOptionValues = listOf("ci.skip"),
+            mrTarget = "formal",
+        )
+        val base = PushOptions(pushOptionValues = selection.toPushOptionValues())
+
+        val clean = CleanPushOptions.forCleanBranch(base, "master")
+
+        assertEquals(
+            listOf("ci.skip", "merge_request.create", "merge_request.squash", "merge_request.target=master"),
+            clean.pushOptionValues,
+        )
+    }
+
+    @Test
     fun refusesTagsAndRefExpandingFreeFormArgsInCleanMode() {
         val tagged = PushOptions(pushTags = true)
         try {

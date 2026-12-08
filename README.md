@@ -9,7 +9,7 @@ need each ticket to land on its own remote branch, so a merge request does not p
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.2.2**
+- Version: **1.2.3**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -71,7 +71,9 @@ in commits from other tickets.
 - Repository lookup and snapshot loading run on background tasks, so the IntelliJ 2025.3
   “synchronous repository update in EDT” warning is avoided.
 - GitLab-style push options (`-o merge_request.*`, `-o ci.skip`, etc.), plus tags,
-  Git hooks and force-with-lease.
+  Git hooks and force-with-lease. The MR target is a single-choice dropdown (`None`
+  plus the configured target presets) while the other push options stay checkboxes;
+  the option block is arranged in aligned rows and follows the IDE theme.
 - **Remembered push options** — PUSH saves tags, Git hooks, force-with-lease, the
   selected presets and the free-form “Other options” text; the next dialog restores
   them. CANCEL does not overwrite the saved selection. A settings toggle
@@ -106,7 +108,7 @@ in commits from other tickets.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.2.2.zip` from the release.
+1. Download `custom-multi-branch-push-1.2.3.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -125,7 +127,9 @@ JetBrains Marketplace.
    - **Push tags** — push all tags.
    - **Run Git hooks** — when unchecked, adds `--no-verify`.
    - **Force with lease** — force-with-lease for the selected refspecs.
-   - Preset push options, including `Target hotfix` and `Target formal`.
+   - The **MR target** dropdown selects one target (`None`, `Target hotfix`,
+     `Target formal` or a target preset you add); the remaining preset push options
+     stay checkboxes.
    - **Other options** — free-form Git push arguments.
    The controls reopen with the options of the last confirmed PUSH. CANCEL keeps the
    previous saved selection. If a `merge_request.target` differs from the current
@@ -134,6 +138,8 @@ JetBrains Marketplace.
    commit chain for each ticket from the base branch and opens a preview with the
    base, target branch, clean SHA and commit count. Review it and confirm to push
    the ready groups; conflict groups are listed with their paths and are not pushed.
+   In clean mode the MR target dropdown is disabled because the target is the
+   upstream base branch.
 7. Without clean branches, PUSH confirms if ancestor commits will be included, then
    pushes each target branch sequentially in the background.
 8. A notification reports success. If a branch fails or is skipped, a result dialog
@@ -275,7 +281,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.2.2.zip
+build/distributions/custom-multi-branch-push-1.2.3.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -331,7 +337,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.2.2
+- 版本：1.2.3
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -364,6 +370,9 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
   默认仍然提醒。标题、正文和按钮随 IDE 语言显示中文/英文。
 - 支持 GitLab push options（`merge_request.create`、`merge_request.target=hotfix`
   等），预设和默认值保存在 IDE 设置的 `custom-push.xml`，不写项目本地文件。
+  MR target 改为单选下拉（`None` 加已配置的目标预设），其余 push options 仍为勾选；
+  选项区按行对齐排版，外观跟随 IDE 明暗主题；clean 模式下 target 固定为 upstream
+  base，下拉禁用。
 - 目标分支下拉合并远端/本地分支，支持输入过滤；内置 `Target hotfix`、
   `Target formal` 预设。
 - `Refresh` 按钮；HEAD 变化时自动刷新并按 commit hash 保留已选和目标分支。
@@ -393,7 +402,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.2.2.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.2.3.zip`。
 
 ### 已知限制
 

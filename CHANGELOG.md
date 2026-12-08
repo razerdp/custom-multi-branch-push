@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.2.3] - 2026-12-08
+
+### Changed
+
+- The MR target is a single-choice dropdown (`None` plus the configured
+  `merge_request.target=...` presets) instead of several ticked target options, so
+  one push cannot request multiple targets. The remaining push options are still
+  checkboxes. A target saved by an earlier version among the options is restored
+  into the dropdown.
+- The push option block is laid out in aligned rows: the Push tags / Run Git hooks /
+  Force with lease / Clean branches toggles on one row, the MR target row, a
+  three-column grid for the remaining push options, then Other options and the
+  status line. Spacing and column widths are consistent, and the block follows the
+  IDE light/dark theme.
+- In clean mode the MR target dropdown is disabled, because a clean branch is always
+  pushed to the upstream base branch.
+- Version 1.2.3; README, plugin description/change notes, Marketplace description,
+  upload guide and the 02-options screenshot updated. The 1.2.2 package and tags are
+  unchanged.
+
+### Tests
+
+- Added and updated tests for the single-target selection model, target extraction
+  from presets and remembered options, legacy option normalization, and clean-mode
+  target handling.
+
 ## [1.2.2] - 2026-12-07
 
 ### Added

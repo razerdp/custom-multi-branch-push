@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.2.2"
+version = "1.2.3"
 
 repositories {
     mavenCentral()
@@ -47,17 +47,18 @@ intellijPlatform {
             different remote branch, builds a clean branch from the base with only one
             ticket's commits, browses the changed files of each commit in a status tree,
             opens the native diff by double-click or Ctrl+D, supports GitLab-style
-            push options stored in IDE settings, remembers the last used push options,
-            and warns when the merge request target differs from the current upstream.</p>
+            push options stored in IDE settings with a single-choice merge request
+            target, remembers the last used push options, and warns when the merge
+            request target differs from the current upstream.</p>
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.2.2 — remembered push options and MR target reminder</b></p>
+            <p><b>1.2.3 — single-choice MR target and a tidier push option layout</b></p>
             <ul>
-              <li>The dialog remembers the last confirmed push options (tags, Git hooks, force-with-lease, selected presets and Other options) and restores them the next time it opens. PUSH saves; CANCEL leaves the history untouched. <i>Settings | Tools | Custom Push</i> has a "Remember last used push options" toggle, on by default; without history the existing defaults and presets are used.</li>
-              <li>When the selected merge_request.target differs from the current branch's upstream, a friendly Continue/Cancel reminder explains the mismatch before pushing. It never blocks the push, is skipped when no target is selected, and offers "Don't ask again" (persisted). The reminder is localized in English and Chinese from the IDE locale.</li>
-              <li>Clean mode uses the same remembered options; its MR target stays the upstream base, so the target reminder is not shown there.</li>
-              <li>No stacked-MR behavior; the clean 1.2.1 implementation and all earlier releases are unchanged.</li>
+              <li>The merge request target is now a single-choice dropdown (None plus the configured target presets) instead of several ticked options, so one push can no longer request multiple targets. The other push options remain checkboxes.</li>
+              <li>The option block is rearranged into aligned rows: the Push tags / Run Git hooks / Force with lease / Clean branches toggles on one row, the MR target dropdown on its own row, and the remaining push options in a three-column grid, followed by Other options and the status line. Spacing and column widths are consistent, and the block follows the IDE light/dark theme.</li>
+              <li>In clean mode the MR target dropdown is disabled, because a clean branch is always pushed to the upstream base branch.</li>
+              <li>Remembered selections keep working: a target saved by an earlier version as a ticked option is restored into the dropdown.</li>
             </ul>
         """.trimIndent()
 

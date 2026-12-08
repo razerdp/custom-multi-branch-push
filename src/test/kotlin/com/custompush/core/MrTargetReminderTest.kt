@@ -35,6 +35,14 @@ class MrTargetReminderTest {
     }
 
     @Test
+    fun canonicalOptionValueRoundTripsThroughTheSingleSelectModel() {
+        assertEquals("formal", MrTargetReminder.targetInOption("merge_request.target=formal"))
+        assertEquals("release/1.0", MrTargetReminder.targetInOption("mr.target=release/1.0"))
+        assertNull(MrTargetReminder.targetInOption("merge_request.create"))
+        assertEquals("merge_request.target=formal", MrTargetReminder.optionFor(" formal "))
+    }
+
+    @Test
     fun freeFormTargetWinsBecauseItRunsLastOnTheCommandLine() {
         val options = PushOptions(
             pushOptionValues = listOf("merge_request.target=formal"),

@@ -1,4 +1,4 @@
-# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.2.2
+# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.2.3
 
 This guide is for the first public release. **Do not publish or upload until the
 owner has reviewed the signed ZIP and the listing text.** No secrets belong in this
@@ -36,7 +36,7 @@ Notes:
 | --- | --- |
 | Plugin ID | `com.custompush.multibranch` |
 | Name | Custom Multi-Branch Push |
-| Version | 1.2.2 |
+| Version | 1.2.3 |
 | License | MIT |
 | Vendor | `razerdp` |
 | Supported IDEs | 2025.2 (252) through 2026.3 (263.*) |
@@ -52,7 +52,7 @@ publication.
 - **Tagline / short description:** Push selected commits to different remote
   branches in one Git push flow.
 - **Description:** use `marketplace/description.html`.
-- **Change notes for 1.2.2:** use `marketplace/change-notes.html`.
+- **Change notes for 1.2.3:** use `marketplace/change-notes.html`.
 - **Category:** Version Control.
 - **Tags:** git, push, branches, merge request, gitlab, vcs.
 - **License:** MIT.
@@ -82,7 +82,8 @@ Upload the 1280×800 PNGs in this order:
    **Clean branches (one MR per ticket)** option selected and the clean-branch
    summary (base, MR target, per-ticket groups), plus the changed-files tree.
 2. `marketplace/screenshots/02-options.png` — the normal push dialog with the
-   push-option block restored from the last confirmed PUSH.
+   single-choice **MR target** dropdown, the push option block restored from the last
+   confirmed PUSH, and the remaining options as checkboxes in the aligned grid.
 3. `marketplace/screenshots/03-settings.png` — **Settings | Tools | Custom Push**,
    including **Remember last used push options**, the MR-target warning toggle and
    the Auto branch naming section.
@@ -101,22 +102,23 @@ automation was used.
 ## Release status
 
 **1.0.4 is live on the Marketplace.** 1.0.5 and 1.1.0 are built and retained
-locally but were not uploaded. 1.2.2 is the next release candidate. Do not upload
-1.2.2 until the owner explicitly approves it. The 1.0.2, 1.0.3, 1.0.4, 1.0.5,
-1.1.0, clean 1.2.0 and clean 1.2.1 signed/unsigned ZIPs are preserved locally and
-must not be deleted. The published `v1.2.0` Git tag is the earlier stacked release;
-`v1.2.1` is the clean branch release and must keep its tag and package.
+locally but were not uploaded. 1.2.2 was uploaded and is pending review. 1.2.3 is
+the next release candidate. Do not upload 1.2.3 until the 1.2.2 review finishes and
+the owner explicitly approves it. The 1.0.2, 1.0.3, 1.0.4, 1.0.5, 1.1.0, clean 1.2.0,
+clean 1.2.1 and 1.2.2 signed/unsigned ZIPs are preserved locally and must not be
+deleted. The published `v1.2.0` Git tag is the earlier stacked release; `v1.2.1` is
+the clean branch release and must keep its tag and package.
 
 ## First upload (manual)
 
-The first version (1.0.2) was submitted manually. For the subsequent 1.2.2
+The first version (1.0.2) was submitted manually. For the subsequent 1.2.3
 release, use the Marketplace console or the Gradle task below after owner
 approval:
 
 1. Sign in at <https://plugins.jetbrains.com/> with the vendor account.
 2. Open **Upload plugin** in the vendor console.
 3. Upload the **signed** ZIP:
-   `build/distributions/custom-multi-branch-push-1.2.2-signed.zip`
+   `build/distributions/custom-multi-branch-push-1.2.3-signed.zip`
 4. Paste the listing content and change notes from this directory.
 5. Add the screenshots and verify the icons render in both light and dark themes.
 6. Select **free** / **non-trader**, MIT license, public source and issue links.
@@ -171,10 +173,13 @@ The repository `.gitignore` excludes `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`
 
 ## Pre-upload checklist
 
-- [ ] `gradlew.bat clean test build buildPlugin` passes (1.2.2 suite including
-      remembered-option, reminder and clean-branch tests).
+- [ ] `gradlew.bat clean test build buildPlugin` passes (1.2.3 suite including
+      single-target selection, remembered-option, reminder and clean-branch tests).
 - [ ] `gradlew.bat signPlugin` produces the signed ZIP.
 - [ ] Plugin Verifier reports Compatible for 2025.2 (252) and 2026.3 (263.*).
+- [ ] The MR target is one dropdown (`None` plus presets); the other push options are
+      checkboxes and the option block is aligned and theme-consistent.
+- [ ] In clean mode the MR target dropdown is disabled and targets the upstream base.
 - [ ] Remembered options save on PUSH only; CANCEL leaves the saved history intact.
 - [ ] The MR-target reminder is localized in EN/ZH, is advisory, and “Don't ask
       again” persists but can be re-enabled from settings.

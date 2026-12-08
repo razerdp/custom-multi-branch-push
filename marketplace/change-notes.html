@@ -1,9 +1,8 @@
-<h3>1.2.2 — remembered push options and a localized MR target reminder</h3>
+<h3>1.2.3 — single-choice MR target and a tidier push option layout</h3>
 
 <ul>
-  <li>The push dialog remembers the last confirmed options: Push tags, Run Git hooks, Force with lease, selected preset values and the "Other options" text. PUSH saves the selection; CANCEL does not overwrite it. A selection saved by an earlier run is restored when the dialog opens, and a file without history falls back to the existing defaults/presets.</li>
-  <li>New setting <b>Remember last used push options</b> (on by default): turn it off to always start from the defaults/presets and save nothing. The stored history is kept and restored when it is enabled again.</li>
-  <li>When the selected <code>merge_request.target</code> differs from the current branch upstream (for example target <code>formal</code> vs upstream <code>origin/master</code>), a friendly Continue/Cancel reminder explains the mismatch before pushing. It is advisory, skipped when no target is selected, and offers <b>Don't ask again</b> (persisted). The settings page can re-enable the warning.</li>
-  <li>The reminder title, message and buttons are localized in English and Chinese according to the IDE locale.</li>
-  <li>Clean mode uses the same remembered options; its MR target is always the upstream base, so the target reminder is not shown there. No stacked-MR behavior.</li>
+  <li>The merge request target is now a single-choice dropdown: <b>None</b> plus the configured target presets. A push can no longer request several targets at once. The other push options remain checkboxes.</li>
+  <li>The option block is rearranged into aligned rows and columns: the Push tags, Run Git hooks, Force with lease and Clean branches toggles on one row, the MR target dropdown on its own row, the remaining push options in a three-column grid, then Other options and the status line. Spacing and column widths are consistent, and the block follows the IDE light or dark theme.</li>
+  <li>In clean mode the MR target dropdown is disabled, because a clean branch is always pushed to the upstream base branch.</li>
+  <li>Remembered options keep working: a target saved by an earlier version as a ticked option is restored into the dropdown.</li>
 </ul>

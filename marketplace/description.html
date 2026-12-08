@@ -41,10 +41,12 @@ anything is pushed.</p>
       rewriting. Preview the base, target branch, clean SHA and commit count before
       pushing; a conflict stops that group and lists its paths. Clean MRs target the base
       branch, request squash, and contain only the ticket's own commits.</li>
-  <li><b>GitLab push options</b> — presets such as
-      <code>merge_request.create</code>, <code>merge_request.target=hotfix</code>,
-      <code>merge_request.target=formal</code>, <code>ci.skip</code>, plus free-form
-      options.</li>
+  <li><b>GitLab push options</b> — the MR target is a single-choice dropdown
+      (<b>None</b> plus presets such as <code>merge_request.target=hotfix</code> and
+      <code>merge_request.target=formal</code>); the other options, such as
+      <code>merge_request.create</code> and <code>ci.skip</code>, stay checkboxes,
+      with free-form options for the rest. In clean mode the target is fixed to the
+      upstream base and the dropdown is disabled.</li>
   <li><b>Remembered push options</b> — PUSH saves tags, hooks, force-with-lease, the
       selected presets and the free-form text; the next dialog restores them. CANCEL
       does not overwrite the history. A settings toggle can disable remembering, and
@@ -133,9 +135,11 @@ configuration.</p>
       checkout、不建 worktree、不改写原分支历史；推送前预览 base、目标分支、clean SHA
       和提交数；冲突会停住该组并列出冲突文件。clean MR 目标为 base 分支、请求 squash，
       且只包含该单号自己的提交。</li>
-  <li>GitLab push options：<code>merge_request.create</code>、
+  <li>GitLab push options：MR target 为单选下拉（None 加
       <code>merge_request.target=hotfix</code>、
-      <code>merge_request.target=formal</code>、<code>ci.skip</code> 等。</li>
+      <code>merge_request.target=formal</code> 等预设）；其余选项如
+      <code>merge_request.create</code>、<code>ci.skip</code> 仍为勾选，另支持自由输入。
+      clean 模式下 target 固定为 upstream base，下拉禁用。</li>
   <li>记住上次推送选项：PUSH 保存 tags、hooks、force-with-lease、勾选的预设与
       Other options 文本，下次打开自动恢复；CANCEL 不覆盖历史。设置页可关闭记忆，
       无历史时回退到现有默认值/预设。</li>

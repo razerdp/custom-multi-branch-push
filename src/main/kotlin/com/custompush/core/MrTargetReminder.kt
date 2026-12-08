@@ -28,13 +28,22 @@ object MrTargetReminder {
     fun targetBranch(options: PushOptions): String? {
         var target: String? = null
         for (value in options.pushOptionValues) {
-            valueOf(value)?.let { target = it }
+            targetInOption(value)?.let { target = it }
         }
         walkPushOptionValues(options.otherArgs) { value ->
-            valueOf(value)?.let { target = it }
+            targetInOption(value)?.let { target = it }
         }
         return target
     }
+
+    /**
+     * The branch selected by a `merge_request.target=…` / `mr.target=…` push
+     * option value, or null when [option] is a different push option.
+     */
+    fun targetInOption(option: String): String? = valueOf(option)
+
+    /** The canonical GitLab push option for [target], as sent by `-o`. */
+    fun optionFor(target: String): String = "$TARGET_KEY=${target.trim()}"
 
     /**
      * Returns the mismatch to warn about, or null when the push has no target,

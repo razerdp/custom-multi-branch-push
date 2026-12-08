@@ -1,6 +1,7 @@
 package com.custompush.settings
 
 import com.custompush.core.AutoBranchNaming
+import com.custompush.core.MrTargetReminder
 import com.custompush.core.NoMatchBehavior
 import com.custompush.core.PushOptionSelection
 import com.intellij.openapi.application.ApplicationManager
@@ -147,23 +148,57 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
          */
         fun initialSelection(state: State): PushOptionSelection {
             if (state.rememberLastUsedOptions && state.lastUsedOptionsPresent) {
-                return PushOptionSelection(
-                    pushTags = state.lastUsedPushTags,
-                    runGitHooks = state.lastUsedRunGitHooks,
-                    forceWithLease = state.lastUsedForceWithLease,
-                    pushOptionValues = normalizeOptionList(state.lastUsedPushOptionValues),
-                    otherOptionsText = state.lastUsedOtherOptions,
+                return splitMrTarget(
+                    PushOptionSelection(
+                        pushTags = state.lastUsedPushTags,
+                        runGitHooks = state.lastUsedRunGitHooks,
+                        forceWithLease = state.lastUsedForceWithLease,
+                        pushOptionValues = normalizeOptionList(state.lastUsedPushOptionValues),
+                        otherOptionsText = state.lastUsedOtherOptions,
+                    ),
                 )
             }
-            return PushOptionSelection(
-                pushTags = state.pushTagsByDefault,
-                runGitHooks = state.runGitHooksByDefault,
-                forceWithLease = false,
-                pushOptionValues = normalizeOptionList(
-                    state.presets.filter { it.enabled }.map { it.option },
+            return splitMrTarget(
+                PushOptionSelection(
+                    pushTags = state.pushTagsByDefault,
+                    runGitHooks = state.runGitHooksByDefault,
+                    forceWithLease = false,
+                    pushOptionValues = normalizeOptionList(
+                        state.presets.filter { it.enabled }.map { it.option },
+                    ),
+                    otherOptionsText = if (state.rememberLastUsedOptions) state.lastOtherOptions else "",
                 ),
-                otherOptionsText = if (state.rememberLastUsedOptions) state.lastOtherOptions else "",
             )
+        }
+
+        /**
+         * Target values configured by the presets, in preset order and without
+         * duplicates. The dropdown uses these as its choices; one target is
+         * selected independently of the preset's enabled checkbox.
+         */
+        fun targetOptions(state: State): List<String> {
+            val values = LinkedHashSet<String>()
+            for (preset in state.presets) {
+                val value = normalizeOption(preset.option)
+                if (value.isEmpty()) continue
+                MrTargetReminder.targetInOption(value)?.let { values.add(it) }
+            }
+            return values.toList()
+        }
+
+        /**
+         * Older settings can contain a target among the selected preset values.
+         * Move it into [PushOptionSelection.mrTarget]; if several target values
+         * are present, the last one wins (matching the last `-o` on the argv).
+         */
+        private fun splitMrTarget(selection: PushOptionSelection): PushOptionSelection {
+            var target = selection.mrTarget
+            val otherValues = mutableListOf<String>()
+            for (value in selection.pushOptionValues) {
+                val parsed = MrTargetReminder.targetInOption(value)
+                if (parsed != null) target = parsed else otherValues += value
+            }
+            return selection.copy(pushOptionValues = otherValues, mrTarget = target)
         }
 
         /**
@@ -177,8 +212,11 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
             state.lastUsedPushTags = selection.pushTags
             state.lastUsedRunGitHooks = selection.runGitHooks
             state.lastUsedForceWithLease = selection.forceWithLease
-            state.lastUsedPushOptionValues =
-                normalizeOptionList(selection.pushOptionValues).toMutableList()
+            val values = normalizeOptionList(selection.pushOptionValues)
+                .filter { MrTargetReminder.targetInOption(it) == null }
+                .toMutableList()
+            selection.resolvedMrTarget()?.let { values += MrTargetReminder.optionFor(it) }
+            state.lastUsedPushOptionValues = values
             state.lastUsedOtherOptions = selection.otherOptionsText
             // Keep the legacy field in sync so an older plugin build still sees
             // the free-form text after a downgrade.
