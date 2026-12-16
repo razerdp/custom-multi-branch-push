@@ -101,18 +101,32 @@ automation was used.
 
 The stored screenshots show the dialog before the 1.3.0 Squash / editable Author
 controls were added. They were not regenerated for 1.3.0; the listing text,
-change notes and plugin build are current for 1.3.0.
+change notes and plugin build are current for 1.3.0. Update the screenshots in the
+Marketplace console after approval when new captures are available.
+
+Local release evidence for 1.3.0 (archived in
+`%USERPROFILE%\.config\custompush-releases\1.3.0\`): signed ZIP 389,224 bytes,
+SHA-256 `c8a0468e32c644772d5d4c7da3e5e39d611043714de35e921459c0e8e0ab9f65`;
+unsigned ZIP 387,097 bytes, SHA-256
+`341d26f0ff0804c61924efdc3f279e62ae4aaee13667f2832be10a5c4a4dac27`; 197 tests
+passed; the signed archive carries the `PK Sig Block 42` signature from the
+`razerdp` certificate.
 
 ## Release status
 
-**1.2.4 is live on the Marketplace as a signed package** (update `1234144`,
-approved and listed). 1.3.0 adds squash commits in both modes, editable per-row
-authors, regular-mode generated-commit previews and the branch-editor fix; it is
-the next release. 1.0.5 and 1.1.0 were built and retained locally but were not
-uploaded. The 1.0.2, 1.0.3, 1.0.4, 1.0.5, 1.1.0, clean 1.2.0, clean 1.2.1, 1.2.2,
-1.2.3 and 1.2.4 signed/unsigned ZIPs are preserved locally and must not be deleted.
-The published `v1.2.0` Git tag is the earlier stacked release; `v1.2.1` is the clean
-branch release and must keep its tag and package.
+**1.2.4 is the latest approved, listed Marketplace version** (update `1234144`).
+1.3.0 adds squash commits in both modes, editable per-row authors, regular-mode
+generated-commit previews and the branch-editor fix. It was built, signed and
+uploaded with `publishPlugin` on 2026-12-16; the submitted update id is
+**`1237551`**, with `approve=false` and `listed=false` while JetBrains reviews it.
+The public Marketplace version remains 1.2.4 until that review approves 1.3.0.
+Do not upload another version while `1237551` is pending. GitHub `main` and tag
+`v1.3.0` point at `38e8bdb` (`release: Custom Multi-Branch Push 1.3.0`).
+1.0.5 and 1.1.0 were built and retained locally but were not uploaded. The 1.0.2,
+1.0.3, 1.0.4, 1.0.5, 1.1.0, clean 1.2.0, clean 1.2.1, 1.2.2, 1.2.3 and 1.2.4
+signed/unsigned ZIPs are preserved locally and must not be deleted. The published
+`v1.2.0` Git tag is the earlier stacked release; `v1.2.1` is the clean branch
+release and must keep its tag and package.
 
 ## First upload (manual)
 
