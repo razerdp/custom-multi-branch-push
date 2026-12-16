@@ -4,6 +4,36 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.3.2] - 2026-12-16
+
+### Changed
+
+- Clean branches is now the default push mode: the dialog opens with **Clean
+  branches (one MR per ticket)** ticked. Unticking it for a single push still uses
+  regular or squash-rebuilt push mode. Settings | Tools | Custom Push gains **Use
+  Clean branches (one MR per ticket) by default** (on by default; older settings
+  files without the flag migrate implicitly to on).
+
+### Fixed
+
+- GitLab merge-request titles no longer fall back to the source branch name on
+  multi-commit pushes. When `merge_request.create` / `mr.create` is requested and
+  no explicit `merge_request.title` / `mr.title` option is present, each target
+  branch now adds `merge_request.title=<newest selected commit subject>` (the
+  branch's own tip commit in a normal multi-branch push; the newest selected
+  original commit for Clean branches and generated commits). Explicit title
+  presets or free-form Other options are preserved and win. The title candidate is
+  passed per push command, so different target branches in one push get different
+  titles, and it is not added when no MR creation was requested.
+
+### Tests
+
+- Added tests for title injection with dedicated and free-form create options,
+  explicit title precedence including `mr.*` aliases, subject normalization,
+  Clean branch options and per-branch candidate titles in generated push commands.
+- Added settings tests that Clean branches defaults to on, survives XML
+  serialization, is copied by deepCopy and marks settings dirty when toggled.
+
 ## [1.3.1] - 2026-12-16
 
 ### Added

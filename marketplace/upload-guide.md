@@ -1,4 +1,4 @@
-# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.3.1
+# JetBrains Marketplace upload guide — Custom Multi-Branch Push 1.3.2
 
 This guide is for the first public release. **Do not publish or upload until the
 owner has reviewed the signed ZIP and the listing text.** No secrets belong in this
@@ -36,7 +36,7 @@ Notes:
 | --- | --- |
 | Plugin ID | `com.custompush.multibranch` |
 | Name | Custom Multi-Branch Push |
-| Version | 1.3.1 |
+| Version | 1.3.2 |
 | License | MIT |
 | Vendor | `razerdp` |
 | Supported IDEs | 2025.2 (252) through 2026.3 (263.*) |
@@ -52,7 +52,7 @@ publication.
 - **Tagline / short description:** Push selected commits to different remote
   branches in one Git push flow.
 - **Description:** use `marketplace/description.html`.
-- **Change notes for 1.3.1:** use `marketplace/change-notes.html`.
+- **Change notes for 1.3.2:** use `marketplace/change-notes.html`.
 - **Category:** Version Control.
 - **Tags:** git, push, branches, merge request, gitlab, vcs.
 - **License:** MIT.
@@ -100,10 +100,10 @@ dialog is the native window padded onto a 1280×800 canvas. No mouse or keyboard
 automation was used.
 
 The stored screenshots show the dialog before the 1.3.0 Squash / editable Author
-controls were added. They were not regenerated for 1.3.0 or 1.3.1 (the 1.3.1
-settings `+` picker is also not shown yet); the listing text, change notes and
-plugin build are current for 1.3.1. Update the screenshots in the Marketplace
-console when new captures are available.
+controls were added. They were not regenerated for 1.3.0, 1.3.1 or 1.3.2 (the
+1.3.1 settings `+` picker and 1.3.2 default Clean branches UI are also not shown
+yet); the listing text, change notes and plugin build are current for 1.3.2.
+Update the screenshots in the Marketplace console when new captures are available.
 
 Local release evidence for 1.3.0 (archived in
 `%USERPROFILE%\.config\custompush-releases\1.3.0\`): signed ZIP 389,224 bytes,
@@ -121,34 +121,40 @@ unsigned ZIP 396,451 bytes, SHA-256
 passed; the signed archive carries the `PK Sig Block 42` signature from the
 `razerdp` certificate.
 
+Local release evidence for 1.3.2 (archived in
+`%USERPROFILE%\.config\custompush-releases\1.3.2\`): signed ZIP 403,357 bytes,
+SHA-256 `ce558a40acf973b1db48f129944a4064169bf0803443adc1f35f6bb970119a18`;
+unsigned ZIP 401,230 bytes, SHA-256
+`472064af20127026dce3cf0c8c1c6dab15052dc7457168dbcd680111ae64abe1`; 210 tests
+passed; the signed archive carries the `PK Sig Block 42` signature from the
+`razerdp` certificate.
+
 ## Release status
 
-**1.3.0 is the latest approved, listed Marketplace version** (update `1237551`).
-It added squash commits in both modes, editable per-row authors, regular-mode
-generated-commit previews and the branch-editor fix. 1.3.1 adds the branch-template
-placeholder picker in settings and renames the squash marking actions to **Mark
-selected for squash** / **Clear squash marks**. It was built, signed and uploaded
-with `publishPlugin` on 2026-12-16; the submitted update id is **`1237582`**, with
-`approve=false` and `listed=false` while JetBrains reviews it. The public
-Marketplace version remains 1.3.0 until that review approves 1.3.1. Do not upload
-another version while `1237582` is pending. GitHub tag `v1.3.1` points at `394597b`
-(`release: Custom Multi-Branch Push 1.3.1`). 1.0.5 and 1.1.0 were built and
+**1.3.1 is the latest approved, listed Marketplace version** (update `1237582`).
+It added the branch-template placeholder picker in settings and renamed the squash
+marking actions to **Mark selected for squash** / **Clear squash marks**. 1.3.2 is
+the next release: it uses each target branch's newest selected commit subject as
+the merge request title (instead of GitLab falling back to the branch name on
+multi-commit pushes) and makes Clean branches the default push mode with a new
+setting. 1.3.2 is prepared in the working tree for release; do not upload another
+version while a newer submission is pending review. 1.0.5 and 1.1.0 were built and
 retained locally but were not uploaded. The 1.0.2, 1.0.3, 1.0.4, 1.0.5, 1.1.0,
-clean 1.2.0, clean 1.2.1, 1.2.2, 1.2.3, 1.2.4 and 1.3.0 signed/unsigned ZIPs are
-preserved locally and must not be deleted. The published `v1.2.0` Git tag is the
-earlier stacked release; `v1.2.1` is the clean branch release and must keep its
-tag and package.
+clean 1.2.0, clean 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.3.0 and 1.3.1 signed/unsigned ZIPs
+are preserved locally and must not be deleted. The published `v1.2.0` Git tag is
+the earlier stacked release; `v1.2.1` is the clean branch release and must keep
+its tag and package.
 
 ## First upload (manual)
 
-The first version (1.0.2) was submitted manually. Updates such as 1.3.1 can be
+The first version (1.0.2) was submitted manually. Updates such as 1.3.2 can be
 uploaded with the Marketplace console or the Gradle task below after owner
 approval:
 
 1. Sign in at <https://plugins.jetbrains.com/> with the vendor account.
 2. Open **Upload plugin** in the vendor console.
 3. Upload the **signed** ZIP:
-   `build/distributions/custom-multi-branch-push-1.3.1-signed.zip`
+   `build/distributions/custom-multi-branch-push-1.3.2-signed.zip`
 4. Paste the listing content and change notes from this directory.
 5. Add the screenshots and verify the icons render in both light and dark themes.
 6. Select **free** / **non-trader**, MIT license, public source and issue links.
@@ -203,10 +209,11 @@ The repository `.gitignore` excludes `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`
 
 ## Pre-upload checklist
 
-- [ ] `gradlew.bat clean test build buildPlugin` passes (1.3.1 suite: 203 tests,
-      including placeholder-catalogue and caret insertion tests, squash/author
-      rewrite, generated preview, branch-editor regression, single-target
-      selection, remembered-option, reminder and clean-branch tests).
+- [ ] `gradlew.bat clean test build buildPlugin` passes (1.3.2 suite: 210 tests,
+      including MR-title injection and explicit-title precedence, default Clean
+      branches settings, placeholder-catalogue and caret insertion tests,
+      squash/author rewrite, generated preview, branch-editor regression,
+      single-target selection, remembered-option, reminder and clean-branch tests).
 - [ ] `gradlew.bat signPlugin` produces the signed ZIP.
 - [ ] Plugin Verifier reports Compatible for 2025.2 (252) and 2026.3 (263.*).
 - [ ] The MR target is one dropdown (`None` plus presets); the other push options are

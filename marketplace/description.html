@@ -42,7 +42,14 @@ anything is pushed.</p>
       top of the base branch with three-way merges, without checkout, worktree or history
       rewriting. Preview the base, target branch, generated tip and commit count before
       pushing; a conflict stops that group and lists its paths. Clean MRs target the base
-      branch, request squash, and contain only the ticket's own commits.</li>
+      branch, request squash, and contain only the ticket's own commits. <b>Clean branches
+      is ticked by default</b>; untick it for an individual regular push or disable the
+      default in Settings | Tools | Custom Push.</li>
+  <li><b>MR title from the commit message</b> — when creating a merge request without an
+      explicit <code>merge_request.title</code> / <code>mr.title</code> option, each target
+      branch sends <code>-o merge_request.title=&lt;newest selected commit subject&gt;</code>.
+      This prevents GitLab from falling back to the source branch name on multi-commit
+      pushes; explicit title presets or Other options always win.</li>
   <li><b>Squash commits in both modes</b> — a master <b>Squash commits</b> checkbox
       auto-ticks every row's Squash box, and per-row or multi-row controls let you adjust
       it. Consecutive ticked commits of one target branch (oldest first) become one
@@ -113,10 +120,10 @@ anything is pushed.</p>
   <li>Optional: click an Author cell to edit it as <code>Name &lt;email&gt;</code>, and
       tick <b>Squash commits</b> (or individual row boxes) to fold consecutive ticked
       commits of a ticket into one generated commit.</li>
-  <li>Tick <b>Clean branches (one MR per ticket)</b> to isolate each ticket and apply
-      squash/author edits to every rebuilt chain. Press <b>PUSH</b>, review the clean
-      preview, then confirm.</li>
-  <li>To keep regular push options, leave Clean branches unticked. If any selected row has
+  <li><b>Clean branches (one MR per ticket)</b> is ticked by default to isolate each
+      ticket and apply squash/author edits to every rebuilt chain. Press <b>PUSH</b>,
+      review the clean preview, then confirm.</li>
+  <li>To keep regular push options, untick Clean branches for that push. If any selected row has
       a Squash tick or author edit, review the <b>Generated Commit Preview</b>; the other
       branches keep their original commits. Otherwise review the ancestor confirmation if
       Git will include extra commits. The result notification/dialog reports every branch.</li>
@@ -169,9 +176,14 @@ configuration.</p>
   <li>Auto assign：按规则填充目标分支，可设置打开弹窗时自动填；可配置默认分支名与无匹配
       提交的处理方式，手动改过的行不会被覆盖。</li>
   <li>Clean branch（单号独立 MR）：从 base 分支用三方合并重建每个单号选中的提交，不
-      checkout、不建 worktree、不改写原分支历史；推送前预览 base、目标分支、clean SHA
+      checkout、不建 worktree、不改写原分支历史；推送前预览 base、目标分支、生成 tip
       和提交数；冲突会停住该组并列出冲突文件。clean MR 目标为 base 分支、请求 squash，
-      且只包含该单号自己的提交。</li>
+      且只包含该单号自己的提交。<b>Clean branches 默认勾选</b>，单次可取消，也可在
+      Settings | Tools | Custom Push 关闭默认值。</li>
+  <li>MR 标题使用 commit message：请求创建 MR 且未显式提供
+      <code>merge_request.title</code> / <code>mr.title</code> 时，每个目标分支自动附带
+      <code>-o merge_request.title=&lt;该分支最新选中提交的 subject&gt;</code>，避免多 commit
+      时被 GitLab 回退成源分支名；预设或 Other options 中显式填写的 title 优先。</li>
   <li>GitLab push options：MR target 为单选下拉（None 加
       <code>merge_request.target=hotfix</code>、
       <code>merge_request.target=formal</code> 等预设）；其余选项如

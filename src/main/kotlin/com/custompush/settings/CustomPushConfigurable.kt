@@ -76,6 +76,10 @@ class CustomPushConfigurable : Configurable {
         private val tagsCheck = JBCheckBox("Push tags by default")
         private val hooksCheck = JBCheckBox("Run Git hooks by default")
         private val continueCheck = JBCheckBox("Continue pushing remaining branches after a failure")
+        private val cleanDefaultCheck = JBCheckBox("Use Clean branches (one MR per ticket) by default").apply {
+            toolTipText = "Open the push dialog with Clean branches ticked. You can still untick it for an " +
+                "individual push. Clean branches need an upstream, a fetched remote base and Git 2.40+."
+        }
         private val rememberOptionsCheck = JBCheckBox("Remember last used push options")
         private val warnTargetCheck = JBCheckBox(
             "Warn when the merge request target differs from the current branch upstream",
@@ -143,6 +147,7 @@ class CustomPushConfigurable : Configurable {
                 .addComponent(tagsCheck)
                 .addComponent(hooksCheck)
                 .addComponent(continueCheck)
+                .addComponent(cleanDefaultCheck)
                 .addComponent(rememberOptionsCheck)
                 .addComponent(warnTargetCheck)
                 .addSeparator(JBUI.scale(12))
@@ -186,6 +191,7 @@ class CustomPushConfigurable : Configurable {
             tagsCheck.isSelected = state.pushTagsByDefault
             hooksCheck.isSelected = state.runGitHooksByDefault
             continueCheck.isSelected = state.continueOnError
+            cleanDefaultCheck.isSelected = state.cleanBranchesByDefault
             rememberOptionsCheck.isSelected = state.rememberLastUsedOptions
             warnTargetCheck.isSelected = !state.dontAskMrTargetMismatch
             autoNamingCheck.isSelected = state.autoBranchNamingEnabled
@@ -203,6 +209,7 @@ class CustomPushConfigurable : Configurable {
                 state.pushTagsByDefault = tagsCheck.isSelected
                 state.runGitHooksByDefault = hooksCheck.isSelected
                 state.continueOnError = continueCheck.isSelected
+                state.cleanBranchesByDefault = cleanDefaultCheck.isSelected
                 state.rememberLastUsedOptions = rememberOptionsCheck.isSelected
                 state.dontAskMrTargetMismatch = !warnTargetCheck.isSelected
                 state.autoBranchNamingEnabled = autoNamingCheck.isSelected

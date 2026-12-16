@@ -1,20 +1,21 @@
 <idea-plugin>
     <id>com.custompush.multibranch</id>
     <name>Custom Multi-Branch Push</name>
-    <version>1.3.1</version>
+    <version>1.3.2</version>
     <vendor url="https://github.com/razerdp">razerdp</vendor>
 
     <description><![CDATA[
     <p>A Git push dialog for PyCharm and IntelliJ IDEA that lists unpushed commits,
     lets you select individual commits and assign each commit (or group) to a
     different remote branch, edit each commit's author, squashes consecutive
-    same-ticket commits in clean or regular pushes, builds a clean branch from
-    the base with only one ticket's commits, inserts branch-template placeholders
-    from a picker in settings, browses the changed files of each commit in a
-    status tree, opens the native diff by double-click or Ctrl+D, supports
-    GitLab-style push options stored in IDE settings with a
-    single-choice merge request target, remembers the last used push options,
-    and warns when the merge request target differs from the current upstream.</p>
+    same-ticket commits in clean or regular pushes, defaults to clean branches
+    with only one ticket's commits, uses each branch's newest selected commit
+    subject as the merge request title, inserts branch-template placeholders from
+    a picker in settings, browses the changed files of each commit in a status
+    tree, opens the native diff by double-click or Ctrl+D, supports GitLab-style
+    push options stored in IDE settings with a single-choice merge request target,
+    remembers the last used push options, and warns when the merge request target
+    differs from the current upstream.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

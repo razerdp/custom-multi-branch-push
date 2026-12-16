@@ -10,6 +10,10 @@ enum class PushStatus { SUCCESS, FAILED, SKIPPED, CANCELLED }
  * @param cleanTip tip of the prepared clean chain for a clean branch push
  * @param preparationError a clean group that could not be prepared; the push
  *        fails without running git (see [CleanBranchPushRunner])
+ * @param mergeRequestTitle candidate title for a newly created merge request:
+ *        the newest selected commit's subject for this target branch. It is
+ *        applied as `merge_request.title` only when MR creation is requested and
+ *        no explicit title option is present (see [MergeRequestTitle])
  */
 data class PushCommand(
     val branch: String,
@@ -18,6 +22,7 @@ data class PushCommand(
     val mergeRequestTarget: String? = null,
     val cleanTip: String? = null,
     val preparationError: String? = null,
+    val mergeRequestTitle: String? = null,
 )
 
 data class PushAttemptResult(

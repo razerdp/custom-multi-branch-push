@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.3.1"
+version = "1.3.2"
 
 repositories {
     mavenCentral()
@@ -45,21 +45,22 @@ intellijPlatform {
             <p>A Git push dialog for PyCharm and IntelliJ IDEA that lists unpushed commits,
             lets you select individual commits and assign each commit (or group) to a
             different remote branch, edit each commit's author, squashes consecutive
-            same-ticket commits in clean or regular pushes, builds a clean branch from
-            the base with only one ticket's commits, inserts branch-template
-            placeholders from a picker in settings, browses the changed files of each
-            commit in a status tree, opens the native diff by double-click or Ctrl+D,
-            supports GitLab-style push options stored in IDE settings with a
-            single-choice merge request target, remembers the last used push options,
-            and warns when the merge request target differs from the current upstream.</p>
+            same-ticket commits in clean or regular pushes, defaults to clean branches
+            with only one ticket's commits, uses each branch's newest selected commit
+            subject as the merge request title, inserts branch-template placeholders
+            from a picker in settings, browses the changed files of each commit in a
+            status tree, opens the native diff by double-click or Ctrl+D, supports
+            GitLab-style push options stored in IDE settings with a single-choice
+            merge request target, remembers the last used push options, and warns when
+            the merge request target differs from the current upstream.</p>
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.3.1 — branch-template placeholder picker and clearer squash marking</b></p>
+            <p><b>1.3.2 — commit-message MR titles and Clean branches by default</b></p>
             <ul>
-              <li>Settings | Tools | Custom Push: the Branch name template and Default branch name fields now have a native-macro-style + placeholder picker. It lists {user}, {author}, {baseBranch}, {group}, {shortHash} and {date}, each with a description and example. Choosing one inserts it at the caret or replaces the selected text, and the live Auto branch preview updates immediately.</li>
-              <li>The placeholder catalogue is shared with the branch renderer, so the picker and naming rules cannot drift apart.</li>
-              <li>Clarified squash selection: the toolbar actions are now Mark selected for squash and Clear squash marks. They only toggle per-row Squash boxes; generated commits are built when you press PUSH and confirm the preview. Local branches and original commits remain untouched.</li>
+              <li>Merge request titles now come from the commit message instead of falling back to the source branch name on multi-commit pushes. When merge_request.create (or mr.create) is requested and no explicit merge_request.title / mr.title option is present, each target branch adds -o merge_request.title=&lt;newest selected commit subject&gt;. In a normal multi-branch push every branch uses its own tip commit subject. Explicit titles in presets or Other options always win.</li>
+              <li>Clean branches (one MR per ticket) is now ticked by default in the push dialog, so pushes isolate each ticket from the remote base by default. Untick it for an individual regular push. New setting Use Clean branches (one MR per ticket) by default in Settings | Tools | Custom Push (on by default; older settings files without the field also default to on).</li>
+              <li>Clean branches still need an upstream branch, a fetched remote-tracking base and a local Git 2.40+ executable; otherwise untick it for that push or disable the default in settings.</li>
             </ul>
         """.trimIndent()
 

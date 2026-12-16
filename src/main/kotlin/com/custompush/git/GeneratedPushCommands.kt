@@ -22,7 +22,12 @@ object GeneratedPushCommands {
         return plan.groups.map { group ->
             val prepared = preparedByBranch[group.branch]
             if (prepared == null) {
-                PushCommand(branch = group.branch, refspec = group.refspec, commitCount = group.commitCount)
+                PushCommand(
+                    branch = group.branch,
+                    refspec = group.refspec,
+                    commitCount = group.commitCount,
+                    mergeRequestTitle = group.tip.subject,
+                )
             } else {
                 PushCommand(
                     branch = group.branch,
@@ -34,6 +39,7 @@ object GeneratedPushCommands {
                     } else {
                         prepared.message.ifBlank { "Generated commits were not prepared (${prepared.status})." }
                     },
+                    mergeRequestTitle = group.tip.subject,
                 )
             }
         }

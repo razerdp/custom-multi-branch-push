@@ -21,6 +21,9 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
         var pushTagsByDefault: Boolean = false
         var runGitHooksByDefault: Boolean = true
         var continueOnError: Boolean = false
+
+        /** Push dialog opens with Clean branches (one MR per ticket) ticked. */
+        var cleanBranchesByDefault: Boolean = true
         var lastOtherOptions: String = ""
         var presets: MutableList<PushOptionPreset> = mutableListOf()
 
@@ -120,6 +123,7 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
             it.pushTagsByDefault = false
             it.runGitHooksByDefault = true
             it.continueOnError = false
+            it.cleanBranchesByDefault = true
             it.lastOtherOptions = ""
             it.autoBranchNamingEnabled = true
             it.autoAssignOnOpen = true
@@ -255,6 +259,7 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
             first.pushTagsByDefault == second.pushTagsByDefault &&
                 first.runGitHooksByDefault == second.runGitHooksByDefault &&
                 first.continueOnError == second.continueOnError &&
+                first.cleanBranchesByDefault == second.cleanBranchesByDefault &&
                 first.lastOtherOptions == second.lastOtherOptions &&
                 first.autoBranchNamingEnabled == second.autoBranchNamingEnabled &&
                 first.autoAssignOnOpen == second.autoAssignOnOpen &&
@@ -281,6 +286,7 @@ class CustomPushSettings : PersistentStateComponent<CustomPushSettings.State> {
             copy.pushTagsByDefault = source.pushTagsByDefault
             copy.runGitHooksByDefault = source.runGitHooksByDefault
             copy.continueOnError = source.continueOnError
+            copy.cleanBranchesByDefault = source.cleanBranchesByDefault
             copy.lastOtherOptions = source.lastOtherOptions
             copy.autoBranchNamingEnabled = source.autoBranchNamingEnabled
             copy.autoAssignOnOpen = source.autoAssignOnOpen

@@ -45,12 +45,14 @@ class GeneratedPushCommandsTest {
         assertEquals(tipA, generated.cleanTip)
         assertNull(generated.preparationError)
         assertEquals(plan.groups[0].commitCount, generated.commitCount)
+        assertEquals(plan.groups[0].tip.subject, generated.mergeRequestTitle)
 
         val original = commands[1]
         assertEquals(plan.groups[1].refspec, original.refspec)
         assertEquals(plan.groups[1].tip.hash, original.refspec.substringBefore(':'))
         assertNull("an unticked branch must not be reported as generated", original.cleanTip)
         assertNull(original.preparationError)
+        assertEquals(plan.groups[1].tip.subject, original.mergeRequestTitle)
         assertEquals(listOf(generated, original), GeneratedPushCommands.pushable(commands))
     }
 

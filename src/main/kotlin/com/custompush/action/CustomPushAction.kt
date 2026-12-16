@@ -219,7 +219,12 @@ class CustomPushAction : AnAction() {
             return
         }
         val commands = request.plan.groups.map {
-            PushCommand(branch = it.branch, refspec = it.refspec, commitCount = it.commitCount)
+            PushCommand(
+                branch = it.branch,
+                refspec = it.refspec,
+                commitCount = it.commitCount,
+                mergeRequestTitle = it.tip.subject,
+            )
         }
         ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Pushing commits", true) {
             override fun run(indicator: ProgressIndicator) {
@@ -270,6 +275,7 @@ class CustomPushAction : AnAction() {
                 } else {
                     prepared.message.ifBlank { "Clean branch was not prepared (${prepared.status})." }
                 },
+                mergeRequestTitle = prepared.group.commitsOldestFirst.lastOrNull()?.subject,
             )
         }
         // A conflict is already known before the push. Keep it out of the serial

@@ -160,8 +160,10 @@ class CustomPushDialog(
         isSelected = initialSelection.forceWithLease
     }
     private val cleanCheck = JBCheckBox("Clean branches (one MR per ticket)").apply {
+        isSelected = settings.state.cleanBranchesByDefault
         toolTipText = "Rebuild each ticket's commits from the base branch, preview the clean SHA, then push. " +
-            "Other tickets' commits are not included."
+            "Other tickets' commits are not included. On by default; change it in Settings | Tools | Custom Push " +
+            "or untick it for this push."
         addActionListener {
             updateSummary()
             updateMrTargetEnabled()

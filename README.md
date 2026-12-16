@@ -9,7 +9,7 @@ need each ticket to land on its own remote branch, so a merge request does not p
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.3.1**
+- Version: **1.3.2**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -101,6 +101,13 @@ in commits from other tickets.
   them. CANCEL does not overwrite the saved selection. A settings toggle
   (“Remember last used push options”, on by default) can disable both restoring and
   saving, and a file without history falls back to the existing defaults/presets.
+- **MR title from the commit message** — when the push requests merge-request
+  creation (`merge_request.create` or its `mr.create` alias) and no explicit
+  `merge_request.title` / `mr.title` option is present, each target branch adds
+  `-o merge_request.title=<newest selected commit subject>`. This avoids GitLab's
+  multi-commit default of falling back to the source branch name; in a normal
+  multi-branch push every target branch gets the subject of its own tip commit.
+  A title supplied through presets or **Other options** always wins.
 - **MR target reminder** — when the selected `merge_request.target` differs from the
   current branch's upstream (for example target `formal`, upstream `origin/master`),
   a friendly Continue/Cancel dialog explains the mismatch before pushing. It is
@@ -117,6 +124,8 @@ in commits from other tickets.
   clean branch/MR per ticket. No checkout, worktree or history rewrite; the original
   branch and its commits stay untouched. Conflict groups are reported with their
   paths and are never pushed. Clean pushes target the base branch and request squash.
+  **Clean branches is ticked by default** in the push dialog; untick it for an
+  individual regular push, or turn the default off in settings.
 - **Squash and author edits in both modes** — in Clean branches every ticket is
   rebuilt from the remote base and the Squash ticks and author edits are applied to
   those generated commits. In a regular push, only target branches whose selected
@@ -140,7 +149,7 @@ in commits from other tickets.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.3.1.zip` from the release.
+1. Download `custom-multi-branch-push-1.3.2.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -171,14 +180,15 @@ JetBrains Marketplace.
    The controls reopen with the options of the last confirmed PUSH. CANCEL keeps the
    previous saved selection. If a `merge_request.target` differs from the current
    upstream, a Continue/Cancel reminder is shown before anything is pushed.
-7. Optional: tick **Clean branches (one MR per ticket)**. PUSH prepares a clean
+7. **Clean branches (one MR per ticket)** is ticked by default. PUSH prepares a clean
    commit chain for each ticket from the base branch (applying Squash ticks and
    author edits) and opens a preview with the base, target branch, generated tip and
    commit count (`2 → 1` for a squashed pair). Review it and confirm to push the
    ready groups; conflict groups are listed with their paths and are not pushed.
    In clean mode the MR target dropdown is disabled because the target is the
-   upstream base branch, and clean push options are enforced.
-8. Without clean branches: if any selected row has a Squash tick or an author edit,
+   upstream base branch, and clean push options are enforced. Untick it for this
+   push to use the regular modes below; the default can be changed in settings.
+8. Without clean branches (untick it for this push): if any selected row has a Squash tick or an author edit,
    PUSH rebuilds only those target branches from the remote base and opens a
    **Generated Commit Preview**. Branches not listed there still push their original
    commits with the regular push options. Otherwise PUSH confirms if ancestor commits
@@ -222,6 +232,9 @@ checks out, creates a worktree, stages files or rewrites the original branch.
   - **Push tags by default**
   - **Run Git hooks by default**
   - **Continue pushing remaining branches after a failure**
+  - **Use Clean branches (one MR per ticket) by default** (default on) — the push
+    dialog opens with Clean branches ticked. Untick it for an individual push to
+    use regular push mode; the setting itself is not changed by that.
   - **Remember last used push options** (default on) — restores the complete
     selection on the next PUSH and saves the selection only when PUSH is confirmed.
     When off, the dialog always starts from the defaults/presets and nothing is
@@ -345,7 +358,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.3.1.zip
+build/distributions/custom-multi-branch-push-1.3.2.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -369,7 +382,7 @@ Run the complete suite with:
 gradlew.bat test
 ```
 
-The suite contains 203 unit/integration tests. It covers commit grouping, refspec
+The suite contains 210 unit/integration tests. It covers commit grouping, refspec
 and push-argument generation, clean-branch planning and option rewriting,
 merge-tree/commit-tree chains, conflict handling, author/message preservation,
 anchor-ref cleanup, branch-name validation, settings serialization/migration,
@@ -406,7 +419,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.3.1
+- 版本：1.3.2
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -444,6 +457,13 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 - **记住上次推送选项**：PUSH 时保存 tags、Git hooks、force-with-lease、勾选的预设和
   “Other options” 文本，下次打开自动恢复；CANCEL 不会覆盖已保存的选择。设置页可关闭
   “Remember last used push options”（默认开启），无历史时回退到现有默认值/预设。
+- **默认使用 Clean branches**：设置页新增 “Use Clean branches (one MR per ticket) by default”
+  （默认开启）；推送弹窗默认勾选 Clean branches，单次普通推送可手动取消，不影响设置项。
+- **MR 标题使用 commit message**：当本次 push 请求创建 MR（`merge_request.create` 或
+  `mr.create`）且没有显式提供 `merge_request.title` / `mr.title` 时，每个目标分支自动附带
+  `-o merge_request.title=<该分支最新选中提交的 subject>`，避免 GitLab 在多个 commit 时回退成
+  源分支名；普通多分支推送中每个分支使用自己的 tip 提交标题。预设或 Other options 中显式填写的
+  title 始终优先。
 - **MR 目标分支提醒**：当所选 `merge_request.target` 与当前分支 upstream 不一致时
   （例如 target 为 `formal`、upstream 为 `origin/master`），推送前会弹出友好的
   继续/取消确认；只是提醒，不硬性拦截；没有 target 时跳过；可勾选“不再询问”，
@@ -460,7 +480,8 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
   并应用 Squash 勾选与 author 修改；推送前预览 base、目标分支、生成 tip 和提交数
   （两个提交 squash 后显示 `2 → 1`）；某组冲突会列出冲突文件，不会推送。
   clean 分支目标为 base 分支、请求 squash，只含该单号自己的提交；不 checkout、不建
-  worktree、不改写原分支，原分支和提交保持不变。
+  worktree、不改写原分支，原分支和提交保持不变。**Clean branches 在推送弹窗中默认勾选**；
+  单次普通推送可手动取消，也可在设置页关闭默认行为。
 - **普通模式同样支持 Squash / 改 author**：普通推送时，只有选中行带 Squash 勾选或 author
   修改的目标分支，才从远端 base 重建并用生成 tip 推送，沿用对话框里原来的普通 push options
   （不改写 MR target，也不强制 clean options）；其它分支仍推原提交与原 refspec。准备完成后先弹出
@@ -482,8 +503,8 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 3. 不勾 **Clean branches** 直接 PUSH：只有带 Squash 勾选或 author 修改的目标分支会被重建，弹出
    **Generated Commit Preview** 核对 base、目标分支、生成 tip 和提交数（如 `2 → 1`）；确认后这些
    分支推生成 tip，其它分支仍推原提交，使用当前普通 push options。冲突组报 FAILED 不推送。
-4. 勾 **Clean branches (one MR per ticket)** 后 PUSH：所有组都从 base 重建，并应用 Squash 勾选与
-   author 修改；预览后只推送 Ready 的组，冲突组列出冲突文件且不推送。
+4. 勾 **Clean branches (one MR per ticket)** 后 PUSH（默认已勾选）：所有组都从 base 重建，并应用
+   Squash 勾选与 author 修改；预览后只推送 Ready 的组，冲突组列出冲突文件且不推送。
 5. 重建（含 squash）需要 Git 2.40+（`git merge-tree --write-tree`）、当前分支 upstream 和已 fetch 的
    `origin/<base>`；本地分支、索引与工作区始终不变。若远端 ticket 分支已存在旧提交，生成 tip 可能需要
    新建分支或 **Force with lease**。
@@ -491,7 +512,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 ### Clean branch 用法
 
 1. 勾选要推送的提交，按自动分组或手动设置目标分支。
-2. 按需勾选 **Squash commits**、修改 Author，然后勾选 **Clean branches (one MR per ticket)** 后点 **PUSH**。
+2. 按需勾选 **Squash commits**、修改 Author；**Clean branches (one MR per ticket)** 默认已勾选，直接点 **PUSH** 即可。
 3. 在预览里核对每组的 base、目标分支、生成 tip 和提交数（squash 后可能显示 `2 → 1`）；确认后只推送 Ready 的组。
 4. 冲突组会列出冲突文件且不推送；解决依赖后重试。clean 分支需要 Git 2.40+
    （`git merge-tree --write-tree`）。
@@ -504,7 +525,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.3.1.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.3.2.zip`。
 
 ### 已知限制
 

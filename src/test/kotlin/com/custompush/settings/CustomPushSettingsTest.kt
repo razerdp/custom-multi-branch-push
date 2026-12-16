@@ -15,6 +15,7 @@ class CustomPushSettingsTest {
         assertFalse(state.pushTagsByDefault)
         assertTrue(state.runGitHooksByDefault)
         assertFalse(state.continueOnError)
+        assertTrue("Clean branches is the default push mode", state.cleanBranchesByDefault)
         assertEquals("", state.lastOtherOptions)
         assertEquals(9, state.presets.size)
         assertTrue(state.presets.all { !it.enabled })
@@ -58,6 +59,7 @@ class CustomPushSettingsTest {
         val state = settings.state
         assertEquals(4, CustomPushSettings.CURRENT_SETTINGS_VERSION)
         assertEquals(CustomPushSettings.CURRENT_SETTINGS_VERSION, state.settingsVersion)
+        assertTrue("older settings without the flag default to Clean branches", state.cleanBranchesByDefault)
         assertTrue("1.2.1 migration keeps remembering on", state.rememberLastUsedOptions)
         assertFalse("1.2.1 must not invent a last-used history", state.lastUsedOptionsPresent)
         assertFalse(state.dontAskMrTargetMismatch)
@@ -123,6 +125,7 @@ class CustomPushSettingsTest {
             pushTagsByDefault = true
             runGitHooksByDefault = false
             continueOnError = true
+            cleanBranchesByDefault = false
             lastOtherOptions = "-o ci.skip --no-thin"
             autoBranchNamingEnabled = false
             autoAssignOnOpen = false
@@ -150,6 +153,7 @@ class CustomPushSettingsTest {
         assertTrue(restored.pushTagsByDefault)
         assertFalse(restored.runGitHooksByDefault)
         assertTrue(restored.continueOnError)
+        assertFalse(restored.cleanBranchesByDefault)
         assertEquals("-o ci.skip --no-thin", restored.lastOtherOptions)
         assertFalse(restored.autoBranchNamingEnabled)
         assertFalse(restored.autoAssignOnOpen)
@@ -234,6 +238,10 @@ class CustomPushSettingsTest {
         second.presets[0].name = first.presets[0].name
         second.branchNameTemplate = "{group}"
         assertFalse(CustomPushSettings.statesEqual(first, second))
+
+        second.branchNameTemplate = first.branchNameTemplate
+        second.cleanBranchesByDefault = false
+        assertFalse("changing the default Clean branches flag must mark settings dirty", CustomPushSettings.statesEqual(first, second))
     }
 
     @Test

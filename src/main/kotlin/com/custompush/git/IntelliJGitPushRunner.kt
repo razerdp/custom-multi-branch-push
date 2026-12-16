@@ -1,5 +1,6 @@
 package com.custompush.git
 
+import com.custompush.core.MergeRequestTitle
 import com.custompush.core.PushAttemptResult
 import com.custompush.core.PushCommand
 import com.custompush.core.PushOptions
@@ -32,7 +33,8 @@ class IntelliJGitPushRunner(
             return PushAttemptResult(PushStatus.CANCELLED, null, "Cancelled before the branch was pushed.")
         }
         val argv = try {
-            options.toArgv(remote.name, command.refspec)
+            MergeRequestTitle.applyDefault(options, command.mergeRequestTitle)
+                .toArgv(remote.name, command.refspec)
         } catch (e: IllegalArgumentException) {
             return PushAttemptResult(PushStatus.FAILED, null, e.message ?: "Invalid push arguments.")
         }
