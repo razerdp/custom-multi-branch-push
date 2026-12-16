@@ -238,12 +238,12 @@ object AutoBranchNaming {
     ): String? {
         if (template.isBlank()) return null
         val replaced = template
-            .replace("{user}", user)
-            .replace("{author}", author)
-            .replace("{baseBranch}", baseBranch)
-            .replace("{group}", group)
-            .replace("{shortHash}", shortHash)
-            .replace("{date}", dateText)
+            .replace(BranchTemplatePlaceholders.USER, user)
+            .replace(BranchTemplatePlaceholders.AUTHOR, author)
+            .replace(BranchTemplatePlaceholders.BASE_BRANCH, baseBranch)
+            .replace(BranchTemplatePlaceholders.GROUP, group)
+            .replace(BranchTemplatePlaceholders.SHORT_HASH, shortHash)
+            .replace(BranchTemplatePlaceholders.DATE, dateText)
         val legal = legalize(replaced)
         return legal.ifEmpty { null }
     }

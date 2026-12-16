@@ -901,11 +901,12 @@ class CustomPushDialog(
             isEnabled = settings.state.autoBranchNamingEnabled
             toolTipText = "Group commits by the configured patterns and fill target branches"
         })
-        toolbar.add(toolButton("Squash selected") { setSquashForSelected(true) }.apply {
-            toolTipText = "Tick Squash for every selected row (multi-row selection supported)"
+        toolbar.add(toolButton("Mark selected for squash") { setSquashForSelected(true) }.apply {
+            toolTipText = "Tick the Squash box of every selected row. This only marks rows; commits are " +
+                "squashed when you press PUSH and confirm the generated preview."
         })
-        toolbar.add(toolButton("Unsquash selected") { setSquashForSelected(false) }.apply {
-            toolTipText = "Untick Squash for every selected row"
+        toolbar.add(toolButton("Clear squash marks") { setSquashForSelected(false) }.apply {
+            toolTipText = "Untick the Squash box of every selected row. Marked rows are not combined."
         })
 
         val panel = JPanel(BorderLayout())

@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.custompush"
-version = "1.3.0"
+version = "1.3.1"
 
 repositories {
     mavenCentral()
@@ -46,7 +46,8 @@ intellijPlatform {
             lets you select individual commits and assign each commit (or group) to a
             different remote branch, edit each commit's author, squashes consecutive
             same-ticket commits in clean or regular pushes, builds a clean branch from
-            the base with only one ticket's commits, browses the changed files of each
+            the base with only one ticket's commits, inserts branch-template
+            placeholders from a picker in settings, browses the changed files of each
             commit in a status tree, opens the native diff by double-click or Ctrl+D,
             supports GitLab-style push options stored in IDE settings with a
             single-choice merge request target, remembers the last used push options,
@@ -54,12 +55,11 @@ intellijPlatform {
         """.trimIndent()
 
         changeNotes = """
-            <p><b>1.3.0 — squash commits, editable authors and a branch editor fix</b></p>
+            <p><b>1.3.1 — branch-template placeholder picker and clearer squash marking</b></p>
             <ul>
-              <li>Squash commits in both modes: a master checkbox auto-ticks every row's Squash box, with per-row and multi-row controls. Consecutive ticked commits of one ticket become one generated commit; unticked commits stay separate. Clean branches squash every ticket's generated chain; a regular push rebuilds only branches whose selected rows have a Squash tick or an author edit, previews the generated tips, and keeps original commits, refspecs and regular push options for all other branches.</li>
-              <li>Editable author per row (Name &lt;email&gt;). Invalid selected authors block PUSH. Clean commits, squashed commits and regular-mode rebuilt commits use the edited author; squashed runs take the newest ticked commit's author and author date, and join full messages oldest to newest after strictly decoding each commit's declared encoding.</li>
-              <li>Regular-mode rebuilt branches no longer show the ancestor warning, conflicts are reported FAILED without blocking other branches, and the existing local branch, index and working tree stay untouched.</li>
-              <li>Fixed the IDE error logged as "Attempt to mutate in notification" when typing in the target branch editor.</li>
+              <li>Settings | Tools | Custom Push: the Branch name template and Default branch name fields now have a native-macro-style + placeholder picker. It lists {user}, {author}, {baseBranch}, {group}, {shortHash} and {date}, each with a description and example. Choosing one inserts it at the caret or replaces the selected text, and the live Auto branch preview updates immediately.</li>
+              <li>The placeholder catalogue is shared with the branch renderer, so the picker and naming rules cannot drift apart.</li>
+              <li>Clarified squash selection: the toolbar actions are now Mark selected for squash and Clear squash marks. They only toggle per-row Squash boxes; generated commits are built when you press PUSH and confirm the preview. Local branches and original commits remain untouched.</li>
             </ul>
         """.trimIndent()
 

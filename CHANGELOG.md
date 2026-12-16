@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.3.1] - 2026-12-16
+
+### Added
+
+- A native-macro-style placeholder picker in **Settings | Tools | Custom Push**:
+  the Branch name template and Default branch name fields have a `+` button that
+  opens a list of the six placeholders (`{user}`, `{author}`, `{baseBranch}`,
+  `{group}`, `{shortHash}`, `{date}`) with a description and example for each.
+  Choosing one inserts it at the caret or replaces the selected range; the live
+  Auto branch preview updates immediately.
+
+### Changed
+
+- Renamed the table toolbar actions to **Mark selected for squash** and **Clear
+  squash marks**, with tooltips explaining that they only toggle per-row marks.
+  Generated commits are still prepared only when PUSH is pressed and confirmed in
+  the preview; the local branch remains untouched.
+
+### Tests
+
+- Added placeholder-catalogue and insertion tests: all six tokens render in
+  order, insertion at the caret, replacement of a selection, clamped positions
+  and rejection of unknown tokens.
+
 ## [1.3.0] - 2026-12-16
 
 ### Added

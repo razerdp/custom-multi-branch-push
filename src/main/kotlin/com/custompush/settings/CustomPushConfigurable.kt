@@ -3,14 +3,21 @@ package com.custompush.settings
 import com.custompush.core.AutoBranchConfig
 import com.custompush.core.AutoBranchIdentity
 import com.custompush.core.AutoBranchNaming
+import com.custompush.core.BranchTemplatePlaceholder
+import com.custompush.core.BranchTemplatePlaceholders
 import com.custompush.core.NoMatchBehavior
+import com.intellij.icons.AllIcons
 import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.ui.ColoredListCellRenderer
 import com.intellij.ui.DocumentAdapter
+import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
-import com.intellij.ui.components.JBTextField
+import com.intellij.ui.components.fields.ExtendableTextComponent
+import com.intellij.ui.components.fields.ExtendableTextField
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.FormBuilder
 import com.intellij.util.ui.JBUI
@@ -21,6 +28,7 @@ import javax.swing.AbstractCellEditor
 import javax.swing.JButton
 import javax.swing.JComboBox
 import javax.swing.JComponent
+import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JTable
 import javax.swing.event.DocumentEvent
@@ -75,8 +83,8 @@ class CustomPushConfigurable : Configurable {
         private val autoNamingCheck = JBCheckBox("Enable automatic branch naming")
         private val autoOnOpenCheck = JBCheckBox("Auto assign when the push dialog opens")
         private val groupPatternsArea = JBTextArea(5, 60)
-        private val branchTemplateField = JBTextField()
-        private val defaultBranchField = JBTextField()
+        private val branchTemplateField = ExtendableTextField()
+        private val defaultBranchField = ExtendableTextField()
         private val noMatchCombo = JComboBox(NoMatchBehavior.entries.toTypedArray())
         private val autoPreview = JBLabel("")
 
@@ -102,6 +110,8 @@ class CustomPushConfigurable : Configurable {
             patternsScroll.maximumSize = Dimension(Int.MAX_VALUE, 70)
             defaultBranchField.emptyText.text = "Empty = the current upstream/default target"
             branchTemplateField.emptyText.text = AutoBranchNaming.DEFAULT_BRANCH_TEMPLATE
+            installPlaceholderPicker(branchTemplateField)
+            installPlaceholderPicker(defaultBranchField)
 
             val buttons = JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
                 add(JButton("Add").apply {
@@ -141,15 +151,16 @@ class CustomPushConfigurable : Configurable {
                 .addComponent(autoOnOpenCheck)
                 .addComponent(JBLabel("Group patterns (one regex per line; the first capture group is the group key):"))
                 .addComponent(patternsScroll)
-                .addComponent(JBLabel("Branch name template:"))
+                .addComponent(JBLabel("Branch name template (click + in the field to insert a placeholder):"))
                 .addComponent(branchTemplateField)
-                .addComponent(JBLabel("Default branch name (supports the same placeholders; empty keeps the current default):"))
+                .addComponent(JBLabel("Default branch name (same placeholders; empty keeps the current default):"))
                 .addComponent(defaultBranchField)
                 .addComponent(JBLabel("When no pattern matches:"))
                 .addComponent(noMatchCombo)
                 .addComponent(
                     JBLabel(
                         "Placeholders: {user}, {author}, {baseBranch}, {group}, {shortHash}, {date}. " +
+                            "Click + in either field to insert one at the caret. " +
                             "The first matching pattern wins; invalid patterns are ignored.",
                     ),
                 )
@@ -214,6 +225,54 @@ class CustomPushConfigurable : Configurable {
                 state.settingsVersion = saved.settingsVersion
                 state.presets = presetModel.toPresets()
             }
+        }
+
+        private fun installPlaceholderPicker(field: ExtendableTextField) {
+            field.toolTipText = "Type placeholders directly, or click + to insert one at the caret."
+            field.addExtension(
+                ExtendableTextComponent.Extension.create(
+                    AllIcons.General.Add,
+                    "Insert placeholder",
+                    Runnable { showPlaceholderPopup(field) },
+                ),
+            )
+        }
+
+        private fun showPlaceholderPopup(field: ExtendableTextField) {
+            if (!field.isEnabled) return
+            // Capture the caret/selection before the popup takes focus.
+            val selectionStart = field.selectionStart
+            val selectionEnd = field.selectionEnd
+            val popup = JBPopupFactory.getInstance()
+                .createPopupChooserBuilder(BranchTemplatePlaceholders.ALL)
+                .setTitle("Insert placeholder")
+                .setRenderer(PlaceholderRenderer())
+                .setMovable(false)
+                .setResizable(false)
+                .setCancelKeyEnabled(true)
+                .setItemChosenCallback { chosen ->
+                    insertPlaceholder(field, chosen, selectionStart, selectionEnd)
+                }
+                .createPopup()
+            popup.showUnderneathOf(field)
+        }
+
+        private fun insertPlaceholder(
+            field: ExtendableTextField,
+            placeholder: BranchTemplatePlaceholder,
+            selectionStart: Int,
+            selectionEnd: Int,
+        ) {
+            if (!field.isEnabled) return
+            val insertion = BranchTemplatePlaceholders.insert(
+                text = field.text,
+                selectionStart = selectionStart,
+                selectionEnd = selectionEnd,
+                token = placeholder.token,
+            )
+            field.text = insertion.text
+            field.caretPosition = insertion.caret
+            field.requestFocusInWindow()
         }
 
         private fun updateAutoControls() {
@@ -310,6 +369,22 @@ class CustomPushConfigurable : Configurable {
                     enabled = it.enabled,
                 )
             }.toMutableList()
+    }
+
+    /** Native-looking list row: placeholder token, explanation and an example. */
+    private class PlaceholderRenderer : ColoredListCellRenderer<BranchTemplatePlaceholder>() {
+        override fun customizeCellRenderer(
+            list: JList<out BranchTemplatePlaceholder>,
+            value: BranchTemplatePlaceholder,
+            index: Int,
+            selected: Boolean,
+            hasFocus: Boolean,
+        ) {
+            append(value.token, SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
+            append("  -  ${value.description}", SimpleTextAttributes.REGULAR_ATTRIBUTES)
+            append("  e.g. ${value.example}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+            toolTipText = "${value.token}: ${value.description} (e.g. ${value.example})"
+        }
     }
 
     /** A one-click checkbox editor for the Enabled column. */

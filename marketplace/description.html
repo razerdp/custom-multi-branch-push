@@ -32,7 +32,9 @@ anything is pushed.</p>
   <li><b>Automatic branch naming</b> — deterministic regex grouping (no AI or network);
       one rule per line, first capture group is the group key. Defaults cover #ticket and
       JIRA-123; edit or remove them. Branch templates support {user}, {author},
-      {baseBranch}, {group}, {shortHash} and {date}, with Git-ref legalization.</li>
+      {baseBranch}, {group}, {shortHash} and {date}, with Git-ref legalization.
+      A native-macro-style <b>+</b> placeholder picker in settings lists every token with
+      its description and example and inserts the chosen one at the caret.</li>
   <li><b>Auto assign</b> — fill targets from the configured rules on demand or when the
       dialog opens. Choose the unmatched-commit behavior and a default branch name; manual
       target edits are preserved.</li>
@@ -162,7 +164,8 @@ configuration.</p>
   <li>双击文件、Ctrl+D 或 Show Diff 打开原生 diff；选中提交时不会自动计算 diff。</li>
   <li>自动分支名：纯本地确定性正则分组（无 AI/网络），每行一个规则，首个捕获组为分组 key；
       默认覆盖 #单号 与 JIRA-123，可删改。模板支持 {user}、{author}、{baseBranch}、{group}、
-      {shortHash}、{date}，并自动合法化为 Git ref。</li>
+      {shortHash}、{date}，并自动合法化为 Git ref。设置页的两个模板输入框带类似原生宏选择框的
+      <b>+</b> 占位符选择器，列出说明与示例，点击即可插入到光标处或替换选中文本。</li>
   <li>Auto assign：按规则填充目标分支，可设置打开弹窗时自动填；可配置默认分支名与无匹配
       提交的处理方式，手动改过的行不会被覆盖。</li>
   <li>Clean branch（单号独立 MR）：从 base 分支用三方合并重建每个单号选中的提交，不

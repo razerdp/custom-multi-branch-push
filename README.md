@@ -9,7 +9,7 @@ need each ticket to land on its own remote branch, so a merge request does not p
 in commits from other tickets.
 
 - Plugin ID: `com.custompush.multibranch`
-- Version: **1.3.0**
+- Version: **1.3.1**
 - Vendor: **razerdp**
 - License: **MIT**
 - Source: https://github.com/razerdp/custom-multi-branch-push
@@ -51,8 +51,10 @@ in commits from other tickets.
   blocks PUSH. Edited authors apply to generated commits (Clean branches, squash,
   or a regular push whose author was edited).
 - **Squash commits** — a master checkbox auto-ticks the Squash box of every row;
-  untick individual rows or select several rows and use **Squash selected** /
-  **Unsquash selected**. Inside one target branch, consecutive ticked commits
+  untick individual rows or select several rows and use **Mark selected for squash**
+  / **Clear squash marks**. The toolbar actions only toggle the per-row marks;
+  generated commits are built when you press PUSH and confirm the preview. Inside
+  one target branch, consecutive ticked commits
   (oldest first) become one generated commit; unticked commits stay separate
   commits in their original order. A ticked commit on its own is rebuilt as one
   commit. A squashed commit uses the newest ticked commit's author and author date;
@@ -77,7 +79,11 @@ in commits from other tickets.
   Defaults cover `#ticket` and `JIRA-123`; both can be edited or removed.
 - Branch templates support `{user}`, `{author}`, `{baseBranch}`, `{group}`,
   `{shortHash}` and `{date}`, and are legalized as Git refs (spaces, `..`, `@{`,
-  `.lock`, leading/trailing dots, overlong names, etc.).
+  `.lock`, leading/trailing dots, overlong names, etc.). In **Settings | Tools |
+  Custom Push**, the Branch name template and Default branch name fields have a
+  `+` placeholder picker like the native macro chooser: it lists each placeholder
+  with a description and example, and inserts the chosen token at the caret (or
+  replaces the selected text).
 - Within one group, `{author}` and `{shortHash}` use the newest commit, so every
   commit in the group shares the same generated branch.
 - Configure a default branch name and the unmatched-commit behavior: keep the current
@@ -134,7 +140,7 @@ in commits from other tickets.
 
 ## Installation
 
-1. Download `custom-multi-branch-push-1.3.0.zip` from the release.
+1. Download `custom-multi-branch-push-1.3.1.zip` from the release.
 2. In the IDE: **Settings | Plugins | ⚙ | Install Plugin from Disk...**
 3. Select the ZIP and restart the IDE.
 
@@ -150,9 +156,10 @@ JetBrains Marketplace.
    **Set target for selected...**. **Use default target** resets to the upstream
    branch name. Click an Author cell to edit it as `Name <email>`.
 5. Optional: tick **Squash commits** to auto-tick every row's Squash box, then
-   untick individual rows or use multi-select with **Squash selected** /
-   **Unsquash selected**. Consecutive ticked commits of one ticket are squashed into
-   one generated commit.
+   untick individual rows or use multi-select with **Mark selected for squash** /
+   **Clear squash marks**. These actions only mark rows; PUSH builds the generated
+   commits. Consecutive ticked commits of one ticket are squashed into one
+   generated commit.
 6. Choose push options if needed:
    - **Push tags** — push all tags.
    - **Run Git hooks** — when unchecked, adds `--no-verify`.
@@ -338,7 +345,7 @@ gradlew.bat clean test build buildPlugin
 The unsigned ZIP is written to:
 
 ```
-build/distributions/custom-multi-branch-push-1.3.0.zip
+build/distributions/custom-multi-branch-push-1.3.1.zip
 ```
 
 Signing is optional for local installation and is configured through environment
@@ -362,7 +369,7 @@ Run the complete suite with:
 gradlew.bat test
 ```
 
-The suite contains 197 unit/integration tests. It covers commit grouping, refspec
+The suite contains 203 unit/integration tests. It covers commit grouping, refspec
 and push-argument generation, clean-branch planning and option rewriting,
 merge-tree/commit-tree chains, conflict handling, author/message preservation,
 anchor-ref cleanup, branch-name validation, settings serialization/migration,
@@ -399,7 +406,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 多个分支。适合“多个工单混在本地同一分支，但每个工单要单独提 MR”的场景。
 
 - 插件 ID：`com.custompush.multibranch`
-- 版本：1.3.0
+- 版本：1.3.1
 - 许可证：MIT
 - 源码：`https://github.com/razerdp/custom-multi-branch-push`
 - 兼容：2025.2（build 252）到 2026.3（build 263.*）
@@ -410,7 +417,8 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 - **Author 可改**：Author 列显示 `Name <email>`，每行都能点击编辑；选中行格式错误会标红并阻止
   PUSH。修改 author 只作用于本次推送生成的提交（Clean branch、squash 或普通模式下被修改的分支）。
 - **Squash commits**：总开关一键自动勾选所有行的 Squash；可逐行取消，也可多选行后点
-  **Squash selected** / **Unsquash selected**。同一目标分支内，连续勾选的提交（按从旧到新）
+  **Mark selected for squash** / **Clear squash marks**。这些按钮只修改每行的 Squash 勾选标记，
+  不会立刻执行合并；生成提交发生在点 PUSH 并在预览里确认之后。同一目标分支内，连续勾选的提交（按从旧到新）
   合成一个生成提交，未勾选的提交保持独立并按原顺序保留。单个勾选提交只是被重建为一个提交。
   合并提交的 author/author date 取被合并的最新提交（要改 author 请改最新那一行；被折叠掉的旧行 author 修改不生效）；
   完整提交信息按各自声明的 `encoding` 头解码（缺省 UTF-8），按从旧到新、空行分隔拼接后统一以 UTF-8 写入；
@@ -423,7 +431,9 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 - **自动分支名**：纯本地、无 AI/网络。每行一个正则，首个捕获组作为分组 key，第一个匹配的规则生效；
   默认内置 `#单号` 与 `JIRA-123` 两条模板规则，可删改。
 - 分支模板支持 `{user}`、`{author}`、`{baseBranch}`、`{group}`、`{shortHash}`、`{date}`，
-  并自动合法化为 Git ref（空格、`..`、`@{`、`.lock`、首尾点、超长等）。
+  并自动合法化为 Git ref（空格、`..`、`@{`、`.lock`、首尾点、超长等）。设置页的
+  Branch name template 与 Default branch name 输入框带 `+` 占位符选择器（类似原生宏选择框）：
+  列出每个占位符的说明和示例，点击后插入到光标处（或替换选中文本）。
 - 同一组内 `{author}`、`{shortHash}` 取最新提交，因此同组提交共享同一个生成分支。
 - 可单独配置默认分支名，以及无匹配提交的处理：保持当前目标 / 使用默认分支 / 每个提交单独分支。
 - 弹窗内提供 **Auto assign**；也可设置打开弹窗时自动填。自动填不会覆盖本次手动改过的目标。
@@ -467,8 +477,8 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 
 1. 在提交表格里点击 Author 单元格，按 `Name <email>` 修改该行作者；选中行格式错误时 PUSH 会先报错。
 2. 勾选 **Squash commits** 会自动勾选所有行的 Squash；再取消不想合并的行，或选中多行后用
-   **Squash selected** / **Unsquash selected** 批量调整。同一目标分支内连续勾选的提交（从旧到新）
-   合成一个生成提交；中间夹着未勾选提交时，被隔开的勾选行不会跨行合并。
+   **Mark selected for squash** / **Clear squash marks** 批量调整标记（只改勾选，不立刻合并）。
+   同一目标分支内连续勾选的提交（从旧到新）合成一个生成提交；中间夹着未勾选提交时，被隔开的勾选行不会跨行合并。
 3. 不勾 **Clean branches** 直接 PUSH：只有带 Squash 勾选或 author 修改的目标分支会被重建，弹出
    **Generated Commit Preview** 核对 base、目标分支、生成 tip 和提交数（如 `2 → 1`）；确认后这些
    分支推生成 tip，其它分支仍推原提交，使用当前普通 push options。冲突组报 FAILED 不推送。
@@ -494,7 +504,7 @@ Custom Multi-Branch Push 是一个 PyCharm / IntelliJ IDEA 插件：列出当前
 gradlew.bat clean test build buildPlugin
 ```
 
-产物：`build/distributions/custom-multi-branch-push-1.3.0.zip`。
+产物：`build/distributions/custom-multi-branch-push-1.3.1.zip`。
 
 ### 已知限制
 
