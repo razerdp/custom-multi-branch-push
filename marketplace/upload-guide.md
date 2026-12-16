@@ -125,11 +125,14 @@ passed; the signed archive carries the `PK Sig Block 42` signature from the
 
 **1.3.0 is the latest approved, listed Marketplace version** (update `1237551`).
 It added squash commits in both modes, editable per-row authors, regular-mode
-generated-commit previews and the branch-editor fix. 1.3.1 is the next release:
-it adds the branch-template placeholder picker in settings and renames the squash
-marking actions to **Mark selected for squash** / **Clear squash marks**.
-1.3.1 is prepared in the working tree for release; do not upload another version
-while a newer submission is pending review. 1.0.5 and 1.1.0 were built and
+generated-commit previews and the branch-editor fix. 1.3.1 adds the branch-template
+placeholder picker in settings and renames the squash marking actions to **Mark
+selected for squash** / **Clear squash marks**. It was built, signed and uploaded
+with `publishPlugin` on 2026-12-16; the submitted update id is **`1237582`**, with
+`approve=false` and `listed=false` while JetBrains reviews it. The public
+Marketplace version remains 1.3.0 until that review approves 1.3.1. Do not upload
+another version while `1237582` is pending. GitHub tag `v1.3.1` points at `394597b`
+(`release: Custom Multi-Branch Push 1.3.1`). 1.0.5 and 1.1.0 were built and
 retained locally but were not uploaded. The 1.0.2, 1.0.3, 1.0.4, 1.0.5, 1.1.0,
 clean 1.2.0, clean 1.2.1, 1.2.2, 1.2.3, 1.2.4 and 1.3.0 signed/unsigned ZIPs are
 preserved locally and must not be deleted. The published `v1.2.0` Git tag is the
