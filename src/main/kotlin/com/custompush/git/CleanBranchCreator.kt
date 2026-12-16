@@ -2,6 +2,12 @@ package com.custompush.git
 
 import com.custompush.core.CleanBranchGroup
 import com.custompush.core.CommitInfo
+import com.custompush.core.GitAuthor
+import com.custompush.core.RewriteUnit
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.util.UUID
@@ -63,6 +69,8 @@ class CleanBranchCreator(
         val email: String,
         val date: String,
         val messageBytes: ByteArray,
+        /** Optional `encoding` header of the original commit; null means Git's UTF-8 default. */
+        val messageEncoding: String? = null,
     )
 
     private data class CommitMetadata(
@@ -98,9 +106,21 @@ class CleanBranchCreator(
     /**
      * Replays [group] oldest first on top of [baseCommit].
      *
-     * [isCancelled] is checked before every commit; a cancelled group keeps the
-     * commits built so far in [PreparedCleanGroup.cleanCommitHashes] but has no
-     * tip. [onCommit] is called after each commit with a 1-based index.
+     * Contiguous runs of commits whose Squash box is ticked are folded into one
+     * generated commit: each original commit still goes through `merge-tree`
+     * against its first parent, intermediate ticked commits are stored only as
+     * temporary objects, and the single final commit gets the newest commit's
+     * tree as its content, the tip from before the run as its parent, the
+     * newest author (or an author edit in the run) and all run messages joined
+     * oldest to newest. Unticked commits keep their own generated commit.
+     *
+     * Edited authors replace only the author name/email; the original author
+     * date and message bytes are preserved unless the unit is a squashed run.
+     *
+     * [isCancelled] is checked before every original commit; a cancelled group
+     * keeps the generated commits completed so far in
+     * [PreparedCleanGroup.cleanCommitHashes] but has no tip. [onCommit] is
+     * called with a 1-based index for every original commit processed.
      */
     fun prepareGroup(
         group: CleanBranchGroup,
@@ -111,90 +131,156 @@ class CleanBranchCreator(
         val total = group.commitCount
         var tip = baseCommit
         val newHashes = mutableListOf<String>()
+        var processed = 0
 
-        for ((offset, commit) in group.commitsOldestFirst.withIndex()) {
+        for (unit in group.rewriteUnits()) {
             if (isCancelled()) {
-                return PreparedCleanGroup(
-                    group = group,
-                    status = CleanGroupStatus.CANCELLED,
-                    cleanCommitHashes = newHashes.toList(),
-                    message = "Cancelled before the clean branch was complete.",
-                )
+                return cancelled(group, newHashes)
             }
 
-            val metadata = when (val read = readMetadata(commit.hash)) {
-                is MetadataRead.Found -> read.metadata
-                is MetadataRead.Failed -> return error(group, newHashes, read.message)
-            }
-            if (metadata.parents.size > 1) {
-                return error(
-                    group,
-                    newHashes,
-                    "Merge commit ${commit.shortHash} (${commit.subject}) is not supported in clean mode; " +
-                        "clean branches require non-merge commits.",
-                )
-            }
-            val parent = metadata.parents.firstOrNull()
-                ?: return error(
-                    group,
-                    newHashes,
-                    "Commit ${commit.shortHash} has no parent; " +
-                        "clean branches require commits based on the base branch.",
-                )
+            val unitStartTip = tip
+            var workTip = unitStartTip
+            var lastTree: String? = null
+            val unitMetadata = mutableListOf<AuthorInfo>()
 
-            val merge = cli.run(
-                repositoryRoot,
-                listOf(
-                    "merge-tree",
-                    "--write-tree",
-                    "--no-messages",
-                    "--name-only",
-                    "-z",
-                    "--merge-base=$parent",
-                    tip,
-                    commit.hash,
-                ),
-                commitTimeoutMs,
-            )
-            if (merge.startFailed || merge.timedOut || merge.outputLimitExceeded || merge.outputReadFailed) {
-                return error(group, newHashes, mergeTreeFailure(merge, commit))
-            }
-            val tree: String
-            when (merge.exitCode) {
-                0 -> {
-                    tree = String(merge.stdoutBytes, StandardCharsets.UTF_8)
-                        .substringBefore('\u0000')
-                        .trim()
-                    if (tree.isEmpty()) {
+            for (commit in unit.commits) {
+                if (isCancelled()) {
+                    return cancelled(group, newHashes)
+                }
+
+                val metadata = when (val read = readMetadata(commit.hash)) {
+                    is MetadataRead.Found -> read.metadata
+                    is MetadataRead.Failed -> return error(group, newHashes, read.message)
+                }
+                if (metadata.parents.size > 1) {
+                    return error(
+                        group,
+                        newHashes,
+                        "Merge commit ${commit.shortHash} (${commit.subject}) is not supported when commits are " +
+                            "rebuilt (clean branches or squash); generated commits require non-merge commits.",
+                    )
+                }
+                val parent = metadata.parents.firstOrNull()
+                    ?: return error(
+                        group,
+                        newHashes,
+                        "Commit ${commit.shortHash} has no parent; rebuilding commits for clean branches or " +
+                            "squash requires commits based on a base branch.",
+                    )
+
+                val merge = cli.run(
+                    repositoryRoot,
+                    listOf(
+                        "merge-tree",
+                        "--write-tree",
+                        "--no-messages",
+                        "--name-only",
+                        "-z",
+                        "--merge-base=$parent",
+                        workTip,
+                        commit.hash,
+                    ),
+                    commitTimeoutMs,
+                )
+                if (merge.startFailed || merge.timedOut || merge.outputLimitExceeded || merge.outputReadFailed) {
+                    return error(group, newHashes, mergeTreeFailure(merge, commit))
+                }
+                val tree: String
+                when (merge.exitCode) {
+                    0 -> {
+                        tree = String(merge.stdoutBytes, StandardCharsets.UTF_8)
+                            .substringBefore('\u0000')
+                            .trim()
+                        if (tree.isEmpty()) {
+                            return error(
+                                group,
+                                newHashes,
+                                "git merge-tree for ${commit.shortHash} did not return a tree OID.",
+                            )
+                        }
+                    }
+                    1 -> {
+                        val tokens = String(merge.stdoutBytes, StandardCharsets.UTF_8).split('\u0000')
+                        val paths = tokens.drop(1).filter { it.isNotEmpty() }
+                        return PreparedCleanGroup(
+                            group = group,
+                            status = CleanGroupStatus.CONFLICT,
+                            cleanCommitHashes = newHashes.toList(),
+                            conflictPaths = paths,
+                            message = conflictMessage(commit, paths),
+                        )
+                    }
+                    else -> return error(group, newHashes, mergeTreeFailure(merge, commit))
+                }
+
+                if (unit.isCombinedRun) {
+                    // Temporary commit: it exists only so the next commit in the
+                    // run can merge against the tree accumulated so far. It is
+                    // never reported as a generated commit; its anchor is
+                    // replaced by the final squashed commit below.
+                    val temporary = createCommit(tree, workTip, commit, metadata.author)
+                    if (temporary.oid == null) {
+                        return error(group, newHashes, temporary.failure ?: "git commit-tree failed.")
+                    }
+                    workTip = temporary.oid
+                    // Keep the intermediate tip referenced while the rest of the
+                    // run is built so a concurrent gc cannot prune it. It is
+                    // replaced by the final squashed commit's anchor below.
+                    val temporaryAnchor = anchorRef(group.branch)
+                    val protect = cli.run(
+                        repositoryRoot,
+                        listOf("update-ref", "--no-deref", temporaryAnchor, workTip),
+                        commitTimeoutMs,
+                    )
+                    if (isCommandFailure(protect)) {
                         return error(
                             group,
                             newHashes,
-                            "git merge-tree for ${commit.shortHash} did not return a tree OID.",
+                            "Could not update the clean branch anchor '$temporaryAnchor': ${failureDetail(protect)}",
                         )
                     }
+                } else {
+                    val author = withOverride(metadata.author, group.authorOverrides[commit.hash])
+                    val creation = createCommit(tree, workTip, commit, author)
+                    if (creation.oid == null) {
+                        return error(group, newHashes, creation.failure ?: "git commit-tree failed.")
+                    }
+                    workTip = creation.oid
                 }
-                1 -> {
-                    val tokens = String(merge.stdoutBytes, StandardCharsets.UTF_8).split('\u0000')
-                    val paths = tokens.drop(1).filter { it.isNotEmpty() }
-                    return PreparedCleanGroup(
-                        group = group,
-                        status = CleanGroupStatus.CONFLICT,
-                        cleanCommitHashes = newHashes.toList(),
-                        conflictPaths = paths,
-                        message = conflictMessage(commit, paths),
-                    )
-                }
-                else -> return error(group, newHashes, mergeTreeFailure(merge, commit))
+                lastTree = tree
+                unitMetadata += metadata.author
             }
 
-            val creation = createCommit(tree, tip, commit, metadata.author)
-            if (creation.oid == null) {
-                return error(group, newHashes, creation.failure ?: "git commit-tree failed.")
+            val unitTip: String
+            if (unit.isCombinedRun) {
+                val newestCommit = unit.newest
+                val newestAuthor = unitMetadata.last()
+                val override = resolveSquashedAuthor(group, unit)
+                val combinedMessages = when (val combined = combineMessages(unit.commits, unitMetadata)) {
+                    is CombinedMessages.Found -> combined.bytes
+                    is CombinedMessages.Failed -> return error(group, newHashes, combined.message)
+                }
+                val squashedAuthor = newestAuthor.copy(
+                    name = override?.name ?: newestAuthor.name,
+                    email = override?.email ?: newestAuthor.email,
+                    messageBytes = combinedMessages,
+                )
+                val creation = createCommit(
+                    tree = requireNotNull(lastTree),
+                    parent = unitStartTip,
+                    commit = newestCommit,
+                    author = squashedAuthor,
+                )
+                if (creation.oid == null) {
+                    return error(group, newHashes, creation.failure ?: "git commit-tree failed.")
+                }
+                unitTip = creation.oid
+            } else {
+                unitTip = workTip
             }
-            val newOid = creation.oid
 
-            newHashes += newOid
-            tip = newOid
+            newHashes += unitTip
+            tip = unitTip
             val anchor = anchorRef(group.branch)
             val update = cli.run(
                 repositoryRoot,
@@ -208,7 +294,10 @@ class CleanBranchCreator(
                     "Could not update the clean branch anchor '$anchor': ${failureDetail(update)}",
                 )
             }
-            onCommit(offset + 1, total, commit)
+            for (commit in unit.commits) {
+                processed += 1
+                onCommit(processed, total, commit)
+            }
         }
 
         return PreparedCleanGroup(
@@ -217,6 +306,74 @@ class CleanBranchCreator(
             cleanTip = tip,
             cleanCommitHashes = newHashes.toList(),
         )
+    }
+
+    private fun cancelled(group: CleanBranchGroup, hashes: List<String>): PreparedCleanGroup =
+        PreparedCleanGroup(
+            group = group,
+            status = CleanGroupStatus.CANCELLED,
+            cleanCommitHashes = hashes.toList(),
+            message = "Cancelled before the clean branch was complete.",
+        )
+
+    private fun withOverride(author: AuthorInfo, override: GitAuthor?): AuthorInfo =
+        if (override == null) author else author.copy(name = override.name, email = override.email)
+
+    /**
+     * A squashed run has one resulting commit and one resulting author: the
+     * newest ticked commit. Only that row's author edit applies; edits on older
+     * ticked rows are edits of commits that are folded away and have no commit
+     * of their own to carry them. With no edit the newest commit's original
+     * author is kept.
+     */
+    private fun resolveSquashedAuthor(group: CleanBranchGroup, unit: RewriteUnit): GitAuthor? =
+        group.authorOverrides[unit.newest.hash]
+
+    private sealed class CombinedMessages {
+        class Found(val bytes: ByteArray) : CombinedMessages()
+        class Failed(val message: String) : CombinedMessages()
+    }
+
+    /**
+     * Joins the messages of a squashed run oldest to newest, with a blank line
+     * between messages and one trailing newline.
+     *
+     * A commit message is decoded strictly with the charset declared by its
+     * `encoding` header (UTF-8 when absent), then the combined message is
+     * written as UTF-8. Raw bytes from differently encoded commits are never
+     * concatenated. Undecodable or unsupported input fails with the offending
+     * commit instead of producing replacement characters.
+     */
+    private fun combineMessages(commits: List<CommitInfo>, authors: List<AuthorInfo>): CombinedMessages {
+        val text = StringBuilder()
+        for ((index, commit) in commits.withIndex()) {
+            val author = authors.getOrNull(index) ?: continue
+            val charsetName = author.messageEncoding?.takeIf { it.isNotBlank() } ?: "UTF-8"
+            val charset = try {
+                Charset.forName(charsetName)
+            } catch (t: Throwable) {
+                return CombinedMessages.Failed(
+                    "Cannot decode the message of ${commit.shortHash}: unsupported message encoding '$charsetName'.",
+                )
+            }
+            val decoder = charset.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            val decoded = try {
+                decoder.decode(ByteBuffer.wrap(author.messageBytes)).toString()
+            } catch (e: CharacterCodingException) {
+                return CombinedMessages.Failed(
+                    "Cannot decode the message of ${commit.shortHash} using encoding '$charsetName'; " +
+                        "the squashed commit was not built to avoid corrupting its message.",
+                )
+            }
+            val trimmed = decoded.trimEnd('\r', '\n')
+            if (trimmed.isEmpty()) continue
+            if (text.isNotEmpty()) text.append("\n\n")
+            text.append(trimmed)
+        }
+        val bytes = if (text.isEmpty()) ByteArray(0) else (text.toString() + "\n").toByteArray(StandardCharsets.UTF_8)
+        return CombinedMessages.Found(bytes)
     }
 
     /** Ref that keeps the latest clean commit of [branch] alive until the push. */
@@ -347,6 +504,10 @@ class CleanBranchCreator(
         val parents = lines.filter { it.startsWith("parent ") }
             .map { it.removePrefix("parent ").trim() }
             .filter { it.isNotEmpty() }
+        val messageEncoding = lines.firstOrNull { it.startsWith("encoding ") }
+            ?.removePrefix("encoding ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
         val authorLine = lines.firstOrNull { it.startsWith("author ") }
             ?: return MetadataRead.Failed("Cannot parse commit $hash: no author header.")
         val authorValue = authorLine.removePrefix("author ")
@@ -365,7 +526,13 @@ class CleanBranchCreator(
         return MetadataRead.Found(
             CommitMetadata(
                 parents = parents,
-                author = AuthorInfo(name = name, email = email, date = date, messageBytes = messageBytes),
+                author = AuthorInfo(
+                    name = name,
+                    email = email,
+                    date = date,
+                    messageBytes = messageBytes,
+                    messageEncoding = messageEncoding,
+                ),
             ),
         )
     }

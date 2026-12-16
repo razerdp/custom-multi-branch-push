@@ -9,6 +9,7 @@ import com.custompush.core.PushPlan
 import com.custompush.core.PushStatus
 import com.custompush.git.CleanGroupStatus
 import com.custompush.git.CustomPushException
+import com.custompush.git.GeneratedPushCommands
 import com.custompush.git.GitGateway
 import com.custompush.git.GitSnapshot
 import com.custompush.git.IntelliJGitPushRunner
@@ -199,6 +200,7 @@ class CustomPushAction : AnAction() {
     ) {
         val remote = repository.remotes.firstOrNull { it.name == request.plan.remote }
         if (remote == null) {
+            releasePreparedAnchors(request)
             Messages.showErrorDialog(
                 project,
                 "Remote '${request.plan.remote}' is no longer configured for '${snapshot.repositoryName}'.",
@@ -209,6 +211,11 @@ class CustomPushAction : AnAction() {
         val clean = request.cleanRequest
         if (clean != null) {
             startCleanPush(project, repository, remote, request, settings, clean)
+            return
+        }
+        val rewritten = request.rewrittenRequest
+        if (rewritten != null) {
+            startRewrittenNormalPush(project, repository, remote, request, settings, rewritten)
             return
         }
         val commands = request.plan.groups.map {
@@ -245,6 +252,9 @@ class CustomPushAction : AnAction() {
         val cleanOptions = try {
             CleanPushOptions.forCleanBranch(request.options, clean.plan.baseBranch)
         } catch (ex: IllegalArgumentException) {
+            ApplicationManager.getApplication().executeOnPooledThread {
+                runCatching { clean.creator.deleteAllAnchorRefs(clean.plan.groups.map { it.branch }) }
+            }
             Messages.showErrorDialog(project, ex.message ?: "Invalid clean push options.", "Custom Push")
             return
         }
@@ -301,6 +311,75 @@ class CustomPushAction : AnAction() {
                 // The task can be cancelled before run() starts; clean the anchors.
                 ApplicationManager.getApplication().executeOnPooledThread {
                     runCatching { clean.creator.deleteAllAnchorRefs(branches) }
+                }
+            }
+        })
+    }
+
+    /** Best-effort cleanup when a prepared request cannot be started at all. */
+    private fun releasePreparedAnchors(request: PushRequest) {
+        val prepared = listOfNotNull(request.cleanRequest, request.rewrittenRequest)
+        if (prepared.isEmpty()) return
+        ApplicationManager.getApplication().executeOnPooledThread {
+            prepared.forEach { entry ->
+                runCatching { entry.creator.deleteAllAnchorRefs(entry.plan.groups.map { it.branch }) }
+            }
+        }
+    }
+
+    /**
+     * Regular push with generated commits for the branches whose selected rows
+     * had a Squash tick or an author edit. Those branches push their generated
+     * tip; every other branch keeps its original commit and refspec. The user's
+     * regular push options are used unchanged. A group that could not be
+     * prepared (for example a merge conflict) is reported FAILED without
+     * stopping the other branches, like a clean push. Temporary anchors are
+     * removed in every exit path.
+     */
+    private fun startRewrittenNormalPush(
+        project: Project,
+        repository: GitRepository,
+        remote: GitRemote,
+        request: PushRequest,
+        settings: CustomPushSettings,
+        rewritten: CleanPushRequest,
+    ) {
+        val allCommands = GeneratedPushCommands.build(request.plan, rewritten.preparedGroups)
+        val commands = GeneratedPushCommands.pushable(allCommands)
+        val branches = rewritten.preparedGroups.map { it.group.branch }
+        ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Pushing commits", true) {
+            override fun run(indicator: ProgressIndicator) {
+                val pushedResults = try {
+                    if (commands.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val pushRunner = IntelliJGitPushRunner(project, repository, remote, request.options, indicator)
+                        val runner = CleanBranchPushRunner(pushRunner)
+                        val coordinator = PushCoordinator(settings.state.continueOnError, runner)
+                        coordinator.execute(commands) { indicator.isCanceled }
+                    }
+                } finally {
+                    runCatching { rewritten.creator.deleteAllAnchorRefs(branches) }
+                    runCatching { repository.update() }
+                }
+                val pushedByBranch = pushedResults.associateBy { it.command.branch }
+                val results = allCommands.map { command ->
+                    pushedByBranch[command.branch] ?: PushCommandResult(
+                        command = command,
+                        status = PushStatus.FAILED,
+                        exitCode = null,
+                        details = command.preparationError
+                            ?: "Generated commits were not prepared and were not pushed.",
+                    )
+                }
+                ApplicationManager.getApplication().invokeLater {
+                    showResults(project, request.plan, results)
+                }
+            }
+
+            override fun onCancel() {
+                ApplicationManager.getApplication().executeOnPooledThread {
+                    runCatching { rewritten.creator.deleteAllAnchorRefs(branches) }
                 }
             }
         })

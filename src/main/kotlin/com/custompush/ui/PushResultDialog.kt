@@ -61,7 +61,7 @@ class PushResultDialog(
                     .append('\n')
                 if (result.command.cleanTip != null) {
                     builder.append("  original tip ").append(tip).append('\n')
-                    builder.append("  clean tip ").append(shortHash(result.command.cleanTip)).append('\n')
+                    builder.append("  generated tip ").append(shortHash(result.command.cleanTip)).append('\n')
                 }
                 if (result.command.mergeRequestTarget != null) {
                     builder.append("  MR target: ").append(result.command.mergeRequestTarget).append('\n')

@@ -28,7 +28,11 @@ class CleanPreviewTableModel(
             COL_INDEX -> rowIndex + 1
             COL_BRANCH -> entry.group.branch
             COL_TIP -> shortTip(entry) ?: NO_TIP
-            COL_COMMITS -> entry.group.commitCount
+            COL_COMMITS -> {
+                val group = entry.group
+                val generated = group.generatedCommitCount
+                if (generated != group.commitCount) "${group.commitCount} \u2192 $generated" else group.commitCount
+            }
             COL_STATUS -> statusText(entry.status)
             else -> ""
         }
@@ -55,8 +59,15 @@ class CleanPreviewTableModel(
                 }
                 append(shown)
             }
-            entry.cleanTip?.let { append('\n').append("Clean tip: ").append(it) }
-            append('\n').append("Commits: ").append(entry.group.commitCount)
+            entry.cleanTip?.let { append('\n').append("Generated tip: ").append(it) }
+            append('\n').append("Selected commits: ").append(entry.group.commitCount)
+            append('\n').append("Generated commits: ").append(entry.group.generatedCommitCount)
+            if (entry.group.squashHashes.isNotEmpty()) {
+                append('\n').append("Squash-ticked commits: ").append(entry.group.squashHashes.size)
+            }
+            if (entry.group.authorOverrides.isNotEmpty()) {
+                append('\n').append("Edited authors: ").append(entry.group.authorOverrides.size)
+            }
         }
     }
 
@@ -70,7 +81,7 @@ class CleanPreviewTableModel(
         const val NO_TIP = "-"
         private const val MAX_TOOLTIP_PATHS = 6
 
-        private val COLUMN_NAMES = arrayOf("#", "Target branch", "Clean tip", "Commits", "Status")
+        private val COLUMN_NAMES = arrayOf("#", "Target branch", "Generated tip", "Commits", "Status")
 
         fun shortSha(hash: String): String = hash.take(12)
 

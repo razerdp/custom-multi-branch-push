@@ -17,6 +17,12 @@ object PushPlanBuilder {
         targetByHash: Map<String, String>,
         remoteName: String,
         defaultBranch: String,
+        /**
+         * Branches that will be pushed from generated commits instead of the
+         * original tip. Their ancestor warnings do not apply: the generated
+         * chain starts at the base and contains only its own ticket commits.
+         */
+        rebuiltBranches: Set<String> = emptySet(),
     ): PushPlan {
         val errors = mutableListOf<String>()
         if (selectedHashes.isEmpty()) {
@@ -61,7 +67,7 @@ object PushPlanBuilder {
                 )
             }
 
-        val warnings = groups.filter { it.extraCommits.isNotEmpty() }.map { group ->
+        val warnings = groups.filter { it.extraCommits.isNotEmpty() && it.branch !in rebuiltBranches }.map { group ->
             buildString {
                 append("Branch '")
                 append(group.branch)

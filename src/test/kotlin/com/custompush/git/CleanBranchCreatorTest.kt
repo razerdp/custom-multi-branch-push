@@ -4,6 +4,7 @@ import com.custompush.core.CleanBranchPlan
 import com.custompush.core.CleanBranchPlanner
 import com.custompush.core.CleanPushOptions
 import com.custompush.core.CommitInfo
+import com.custompush.core.GitAuthor
 import com.custompush.core.PushAttemptResult
 import com.custompush.core.PushCommand
 import com.custompush.core.PushCommandResult
@@ -524,10 +525,255 @@ class CleanBranchCreatorTest {
         assertTrue(runGit(workRepo, "for-each-ref", "--format=%(refname)", "refs/custom-push").isBlank())
     }
 
+    @Test
+    fun squashCombinesAllTickedTicketCommitsIntoOneWithNewestAuthorAndJoinedMessages() {
+        val c1 = commitFileAs("t111-a.txt", "a\n", "#111 spec", "first body 中文", "Alice", "alice@example.com", "1700000100 +0000")
+        val c2 = commitFileAs("t222-b.txt", "b\n", "#222 other", null, "Bob", "bob@example.com", "1700000200 +0000")
+        val c3 = commitFileAs("t111-c.txt", "c\n", "#111 fix", null, "Carol", "carol@example.com", "1700000300 +0000")
+        val c4 = commitFileAs("t111-d.txt", "d\n", "#111 final", null, "Dave", "dave@example.com", "1700000400 +0000")
+        val beforeHead = runGit(workRepo, "rev-parse", "HEAD")
+        val beforeStatus = runGit(workRepo, "status", "--porcelain")
+
+        val plan = cleanPlan(
+            newestFirst = listOf(c4, c3, c2, c1),
+            targets = mapOf(c1 to "feature/111", c3 to "feature/111", c4 to "feature/111", c2 to "feature/222"),
+            squashHashes = setOf(c1, c3, c4),
+        )
+        val group111 = plan.groups.first { it.branch == "feature/111" }
+        assertEquals(listOf(c1, c3, c4), group111.commitsOldestFirst.map { it.hash })
+        assertEquals(3, group111.commitCount)
+        assertEquals(1, group111.generatedCommitCount)
+        assertEquals(1, plan.groups.first { it.branch == "feature/222" }.generatedCommitCount)
+
+        val base = creator.resolveBase("master")
+        val prepared = creator.prepareGroup(group111, base.commit)
+
+        assertEquals(prepared.message, CleanGroupStatus.READY, prepared.status)
+        val tip = requireNotNull(prepared.cleanTip)
+        assertEquals(1, prepared.cleanCommitHashes.size)
+        assertEquals("1", runGit(workRepo, "rev-list", "--count", "${base.commit}..$tip"))
+        assertEquals(base.commit, runGit(workRepo, "rev-parse", "$tip^"))
+        assertEquals(listOf("t111-a.txt", "t111-c.txt", "t111-d.txt"), runGit(workRepo, "diff", "--name-only", base.commit, tip).lines().filter { it.isNotBlank() }.sorted())
+
+        // Author name/email/date come from the newest commit in the run.
+        assertEquals("Dave|dave@example.com|1700000400", runGit(workRepo, "show", "-s", "--format=%an|%ae|%at", tip))
+        // Full messages are joined oldest to newest with blank lines, exact bytes (UTF-8 preserved).
+        val expectedMessage = "#111 spec\n\nfirst body 中文\n\n#111 fix\n\n#111 final"
+        assertEquals(expectedMessage, runGit(workRepo, "show", "-s", "--format=%B", tip))
+
+        // Only the final squashed commit is anchored; temporary ticked commits are not reported.
+        val anchors = runGit(workRepo, "for-each-ref", "--format=%(refname)", "refs/custom-push")
+            .lines().filter { it.isNotBlank() }
+        assertEquals(listOf(creator.anchorRef("feature/111")), anchors)
+        assertEquals(tip, runGit(workRepo, "rev-parse", creator.anchorRef("feature/111")))
+        assertEquals(beforeHead, runGit(workRepo, "rev-parse", "HEAD"))
+        assertEquals(beforeStatus, runGit(workRepo, "status", "--porcelain"))
+
+        // A regular (non-clean) push of the generated tip works with regular options and no extra commit.
+        val options = PushOptions(pushOptionValues = listOf("merge_request.create"))
+        push(options.toArgv("origin", "$tip:refs/heads/feature/111"))
+        assertEquals(tip, remoteRev("refs/heads/feature/111"))
+        assertEquals(1, remoteRev("refs/heads/feature/111").let { runGit(workRepo, "rev-list", "--count", "${base.commit}..$it").toInt() })
+        assertEquals(listOf("t111-a.txt", "t111-c.txt", "t111-d.txt"), remoteDiffNames(base.commit, remoteRev("refs/heads/feature/111")))
+
+        creator.deleteAllAnchorRefs(listOf("feature/111"))
+        assertTrue(runGit(workRepo, "for-each-ref", "--format=%(refname)", "refs/custom-push").isBlank())
+    }
+
+    @Test
+    fun partialSquashKeepsUntickedCommitsSeparateAndAppliesAuthorEdits() {
+        val a = commitFileAs("part-a.txt", "a\n", "#111 a", null, "Alice", "alice@example.com", "1700000500 +0000")
+        val b = commitFileAs("part-b.txt", "b\n", "#111 b", null, "Bob", "bob@example.com", "1700000600 +0000")
+        val c = commitFileAs("part-c.txt", "c\n", "#111 c", null, "Carol", "carol@example.com", "1700000700 +0000")
+        val d = commitFileAs("part-d.txt", "d\n", "#111 d", null, "Dave", "dave@example.com", "1700000800 +0000")
+        val beforeHead = runGit(workRepo, "rev-parse", "HEAD")
+
+        val aliceNew = GitAuthor("Alice New", "alice.new@example.com")
+        val bobNew = GitAuthor("Bob New", "bob.new@example.com")
+        val carolNew = GitAuthor("Carol New", "carol.new@example.com")
+        val daveNew = GitAuthor("Dave New", "dave.new@example.com")
+        val plan = cleanPlan(
+            newestFirst = listOf(d, c, b, a),
+            targets = mapOf(a to "feature/111", b to "feature/111", c to "feature/111", d to "feature/111"),
+            squashHashes = setOf(b, c),
+            authorOverrides = mapOf(a to aliceNew, b to bobNew, c to carolNew, d to daveNew),
+        )
+        val group = plan.groups.single()
+        assertEquals(listOf(a, b, c, d), group.commitsOldestFirst.map { it.hash })
+        assertEquals(3, group.generatedCommitCount)
+
+        val prepared = creator.prepareGroup(group, creator.resolveBase("master").commit)
+
+        assertEquals(prepared.message, CleanGroupStatus.READY, prepared.status)
+        val tip = requireNotNull(prepared.cleanTip)
+        assertEquals("3", runGit(workRepo, "rev-list", "--count", "$baseSha..$tip"))
+        assertEquals(3, prepared.cleanCommitHashes.size)
+        val generatedA = prepared.cleanCommitHashes[0]
+        val generatedBc = prepared.cleanCommitHashes[1]
+        val generatedD = prepared.cleanCommitHashes[2]
+        assertEquals(generatedBc, runGit(workRepo, "rev-parse", "$tip^"))
+        assertEquals(generatedA, runGit(workRepo, "rev-parse", "$tip~2"))
+        assertEquals(baseSha, runGit(workRepo, "rev-parse", "$generatedA^"))
+        assertEquals(generatedA, runGit(workRepo, "rev-parse", "$generatedBc^"))
+        assertEquals(generatedBc, runGit(workRepo, "rev-parse", "$generatedD^"))
+        // tip~2 = a, tip~1 = merged b+c, tip = d
+        assertEquals("Alice New|alice.new@example.com|1700000500", runGit(workRepo, "show", "-s", "--format=%an|%ae|%at", "$tip~2"))
+        // b+c is squashed: only the newest ticked commit (c) supplies the author; b's edit is not used.
+        assertEquals("Carol New|carol.new@example.com|1700000700", runGit(workRepo, "show", "-s", "--format=%an|%ae|%at", "$tip~1"))
+        assertEquals("Dave New|dave.new@example.com|1700000800", runGit(workRepo, "show", "-s", "--format=%an|%ae|%at", tip))
+        assertEquals("#111 a", runGit(workRepo, "show", "-s", "--format=%B", "$tip~2"))
+        assertEquals("#111 b\n\n#111 c", runGit(workRepo, "show", "-s", "--format=%B", "$tip~1"))
+        assertEquals("#111 d", runGit(workRepo, "show", "-s", "--format=%B", tip))
+        assertEquals(listOf("part-a.txt"), runGit(workRepo, "diff", "--name-only", baseSha, "$tip~2").lines().filter { it.isNotBlank() })
+        assertEquals(listOf("part-a.txt", "part-b.txt", "part-c.txt"), runGit(workRepo, "diff", "--name-only", baseSha, "$tip~1").lines().filter { it.isNotBlank() }.sorted())
+        assertEquals(listOf("part-a.txt", "part-b.txt", "part-c.txt", "part-d.txt"), runGit(workRepo, "diff", "--name-only", baseSha, tip).lines().filter { it.isNotBlank() }.sorted())
+        assertEquals(beforeHead, runGit(workRepo, "rev-parse", "HEAD"))
+    }
+
+    @Test
+    fun newestAuthorEditInASquashedRunWinsOverOlderEdits() {
+        val a = commitFileAs("win-a.txt", "a\n", "#111 a", null, "Alice", "alice@example.com", "1700000900 +0000")
+        val b = commitFileAs("win-b.txt", "b\n", "#111 b", null, "Bob", "bob@example.com", "1700001000 +0000")
+        val oldestEdit = GitAuthor("Oldest Edit", "oldest@example.com")
+        val newestEdit = GitAuthor("Newest Edit", "newest@example.com")
+        val plan = cleanPlan(
+            newestFirst = listOf(b, a),
+            targets = mapOf(a to "feature/111", b to "feature/111"),
+            squashHashes = setOf(a, b),
+            authorOverrides = mapOf(a to oldestEdit, b to newestEdit),
+        )
+
+        val prepared = creator.prepareGroup(plan.groups.single(), creator.resolveBase("master").commit)
+
+        assertEquals(prepared.message, CleanGroupStatus.READY, prepared.status)
+        val tip = requireNotNull(prepared.cleanTip)
+        assertEquals("Newest Edit|newest@example.com|1700001000", runGit(workRepo, "show", "-s", "--format=%an|%ae|%at", tip))
+        assertEquals(1, prepared.cleanCommitHashes.size)
+    }
+
+    @Test
+    fun olderTickedAuthorEditIsIgnoredWhenTheNewestTickedRowIsNotEdited() {
+        val a = commitFileAs("ignore-a.txt", "a\n", "#111 a", null, "Alice", "alice@example.com", "1700001010 +0000")
+        val b = commitFileAs("ignore-b.txt", "b\n", "#111 b", null, "Bob", "bob@example.com", "1700001020 +0000")
+        val olderEdit = GitAuthor("Older Edit", "older@example.com")
+        val plan = cleanPlan(
+            newestFirst = listOf(b, a),
+            targets = mapOf(a to "feature/111", b to "feature/111"),
+            squashHashes = setOf(a, b),
+            authorOverrides = mapOf(a to olderEdit),
+        )
+
+        val prepared = creator.prepareGroup(plan.groups.single(), creator.resolveBase("master").commit)
+
+        assertEquals(prepared.message, CleanGroupStatus.READY, prepared.status)
+        val tip = requireNotNull(prepared.cleanTip)
+        // The older commit is folded away; only the newest ticked commit's author is used.
+        assertEquals("Bob|bob@example.com|1700001020", runGit(workRepo, "show", "-s", "--format=%an|%ae|%at", tip))
+    }
+
+    @Test
+    fun squashedMessagesAreDecodedUsingTheirEncodingHeaderAndWrittenAsUtf8() {
+        val utf8 = commitFileAs("enc-utf8.txt", "u\n", "#111 中文一", null, "Alice", "alice@example.com", "1700001400 +0000")
+        // ISO-8859-1 bytes for "#111 café fix\n"; Git stores the encoding header and raw Latin-1 bytes.
+        val latin1 = commitFileWithMessageBytes(
+            file = "enc-latin1.txt",
+            content = "l\n",
+            messageBytes = byteArrayOf(0x23, 0x31, 0x31, 0x31, 0x20, 0x63, 0x61, 0x66, 0xe9.toByte(), 0x20, 0x66, 0x69, 0x78, 0x0a),
+            encoding = "ISO-8859-1",
+            authorName = "Bob",
+            authorEmail = "bob@example.com",
+            date = "1700001500 +0000",
+        )
+        assertTrue("Git must have stored the declared encoding header", runGit(workRepo, "cat-file", "commit", latin1).contains("encoding ISO-8859-1"))
+
+        val plan = cleanPlan(
+            newestFirst = listOf(latin1, utf8),
+            targets = mapOf(utf8 to "feature/111", latin1 to "feature/111"),
+            squashHashes = setOf(utf8, latin1),
+        )
+        val prepared = creator.prepareGroup(plan.groups.single(), creator.resolveBase("master").commit)
+
+        assertEquals(prepared.message, CleanGroupStatus.READY, prepared.status)
+        val tip = requireNotNull(prepared.cleanTip)
+        assertEquals("#111 中文一\n\n#111 café fix", runGit(workRepo, "show", "-s", "--format=%B", tip))
+        val raw = runGit(workRepo, "cat-file", "commit", tip)
+        assertFalse("the combined UTF-8 commit must not inherit an encoding header", raw.contains("encoding "))
+        assertTrue(raw.contains("café"))
+    }
+
+    @Test
+    fun undecodableSquashedMessageFailsTheGroupWithoutBuildingCorruptText() {
+        val good = commitFileAs("bad-good.txt", "g\n", "#111 good", null, "Alice", "alice@example.com", "1700001600 +0000")
+        // Git's porcelain re-encodes invalid input, so write a raw loose commit
+        // object: no encoding header (Git default UTF-8) and a lone 0xE9 byte.
+        writeFile(workRepo.resolve("bad-message.txt"), "b\n")
+        runGit(workRepo, "add", ".")
+        val tree = runGit(workRepo, "write-tree")
+        val bad = writeRawCommitObject(
+            tree = tree,
+            parent = good,
+            authorName = "Bob",
+            authorEmail = "bob@example.com",
+            timestamp = 1700001700,
+            messageBytes = byteArrayOf(0x23, 0x31, 0x31, 0x31, 0x20, 0x62, 0xe9.toByte(), 0x0a),
+            encoding = null,
+        )
+        assertTrue("raw message must contain the invalid byte", runGitRaw(workRepo, "cat-file", "commit", bad).isNotEmpty())
+        val plan = cleanPlan(
+            newestFirst = listOf(bad, good),
+            targets = mapOf(good to "feature/111", bad to "feature/111"),
+            squashHashes = setOf(good, bad),
+        )
+
+        val prepared = creator.prepareGroup(plan.groups.single(), creator.resolveBase("master").commit)
+
+        assertEquals(prepared.message, CleanGroupStatus.ERROR, prepared.status)
+        assertNull(prepared.cleanTip)
+        assertTrue(prepared.message, prepared.message.contains("Cannot decode the message of ${shortSha(bad)}"))
+        assertTrue(prepared.message, prepared.message.contains("UTF-8"))
+        assertTrue(prepared.cleanCommitHashes.isEmpty())
+        // The temporary anchor created for the earlier ticked commit is owned by
+        // this preparation run and removed by the caller's cleanup.
+        creator.deleteAllAnchorRefs(listOf("feature/111"))
+        assertTrue(runGit(workRepo, "for-each-ref", "--format=%(refname)", "refs/custom-push").isBlank())
+    }
+
+    @Test
+    fun squashedRunReportsConflictWithoutAnchoringTheFinalCommit() {
+        // Base conflict.txt is "line\n". Another ticket changes it to "222\n";
+        // the ticket's first commit adds an unrelated file (replays cleanly, so
+        // a temporary commit is created), then its second ticked commit changes
+        // conflict.txt from the other ticket's value to "111\n", which conflicts
+        // with the base when replayed onto the accumulated temporary tree.
+        val other = commitFileAs("conflict.txt", "222\n", "#222 change", null, "Other", "other@example.com", "1700001100 +0000")
+        val a = commitFileAs("other-111.txt", "a\n", "#111 first", null, "Alice", "alice@example.com", "1700001200 +0000")
+        val b = commitFileAs("conflict.txt", "111\n", "#111 second", null, "Bob", "bob@example.com", "1700001300 +0000")
+
+        val plan = cleanPlan(
+            newestFirst = listOf(b, a, other),
+            targets = mapOf(a to "feature/111", b to "feature/111", other to "feature/222"),
+            squashHashes = setOf(a, b),
+        )
+        val group = plan.groups.first { it.branch == "feature/111" }
+        assertEquals(1, group.generatedCommitCount)
+
+        val prepared = creator.prepareGroup(group, creator.resolveBase("master").commit)
+
+        assertEquals(CleanGroupStatus.CONFLICT, prepared.status)
+        assertNull(prepared.cleanTip)
+        assertEquals(listOf("conflict.txt"), prepared.conflictPaths)
+        assertTrue("no generated final commit exists for a conflicting run", prepared.cleanCommitHashes.isEmpty())
+        assertTrue(prepared.message, prepared.message.contains("#111 second"))
+        creator.deleteAllAnchorRefs(listOf("feature/111"))
+        assertTrue(runGit(workRepo, "for-each-ref", "--format=%(refname)", "refs/custom-push").isBlank())
+    }
+
     private fun cleanPlan(
         newestFirst: List<String>,
         targets: Map<String, String>,
         baseBranch: String = "master",
+        squashHashes: Set<String> = emptySet(),
+        authorOverrides: Map<String, GitAuthor> = emptyMap(),
     ): CleanBranchPlan {
         val commits = newestFirst.map { commitInfo(it) }
         val pushPlan = PushPlanBuilder.build(
@@ -538,13 +784,112 @@ class CleanBranchCreatorTest {
             "master",
         )
         assertTrue("push plan errors: ${pushPlan.errors}", pushPlan.errors.isEmpty())
-        return CleanBranchPlanner.build(pushPlan, baseBranch)
+        return CleanBranchPlanner.build(pushPlan, baseBranch, squashHashes, authorOverrides)
     }
 
     private fun commitFile(file: String, content: String, message: String): String {
         writeFile(workRepo.resolve(file), content)
         runGit(workRepo, "add", ".")
         runGit(workRepo, "commit", "-m", message)
+        return runGit(workRepo, "rev-parse", "HEAD")
+    }
+
+    private fun commitFileAs(
+        file: String,
+        content: String,
+        subject: String,
+        body: String?,
+        authorName: String,
+        authorEmail: String,
+        date: String,
+    ): String {
+        writeFile(workRepo.resolve(file), content)
+        runGit(workRepo, "add", ".")
+        val args = mutableListOf("commit", "-m", subject)
+        if (body != null) {
+            args += listOf("-m", body)
+        }
+        runGitWithEnv(
+            workRepo,
+            mapOf(
+                "GIT_AUTHOR_NAME" to authorName,
+                "GIT_AUTHOR_EMAIL" to authorEmail,
+                "GIT_AUTHOR_DATE" to date,
+                "GIT_COMMITTER_DATE" to date,
+            ),
+            *args.toTypedArray(),
+        )
+        return runGit(workRepo, "rev-parse", "HEAD")
+    }
+
+    /** Writes a raw loose commit object without Git's message re-encoding. */
+    private fun writeRawCommitObject(
+        tree: String,
+        parent: String,
+        authorName: String,
+        authorEmail: String,
+        timestamp: Long,
+        messageBytes: ByteArray,
+        encoding: String?,
+    ): String {
+        val header = buildString {
+            append("tree ").append(tree).append('\n')
+            append("parent ").append(parent).append('\n')
+            append("author ").append(authorName).append(" <").append(authorEmail).append("> ")
+                .append(timestamp).append(" +0000\n")
+            append("committer ").append(authorName).append(" <").append(authorEmail).append("> ")
+                .append(timestamp).append(" +0000\n")
+            if (encoding != null) append("encoding ").append(encoding).append('\n')
+            append('\n')
+        }.toByteArray(StandardCharsets.UTF_8)
+        val raw = header + messageBytes
+        val process = ProcessBuilder("git", "hash-object", "-w", "-t", "commit", "--stdin")
+            .directory(workRepo.toFile())
+            .redirectErrorStream(true)
+            .start()
+        process.outputStream.use { it.write(raw) }
+        val output = process.inputStream.bufferedReader(StandardCharsets.UTF_8).readText().trim()
+        val code = process.waitFor()
+        assertEquals("git hash-object failed ($code): $output", 0, code)
+        return output.lines().last().trim()
+    }
+
+    /**
+     * Writes exact message bytes through `git commit -F`. With [encoding] the
+     * commit carries that `encoding` header; without it Git stores raw bytes
+     * with no header (default UTF-8 interpretation).
+     */
+    private fun commitFileWithMessageBytes(
+        file: String,
+        content: String,
+        messageBytes: ByteArray,
+        encoding: String?,
+        authorName: String,
+        authorEmail: String,
+        date: String,
+    ): String {
+        writeFile(workRepo.resolve(file), content)
+        runGit(workRepo, "add", ".")
+        val messageFile = tempDir.resolve("message-${System.nanoTime()}.txt")
+        Files.write(messageFile, messageBytes)
+        // Git may print a non-UTF-8 warning while still committing the exact bytes.
+        val env = mapOf(
+            "GIT_AUTHOR_NAME" to authorName,
+            "GIT_AUTHOR_EMAIL" to authorEmail,
+            "GIT_AUTHOR_DATE" to date,
+            "GIT_COMMITTER_DATE" to date,
+        )
+        val args = mutableListOf("git")
+        if (encoding != null) args += listOf("-c", "i18n.commitEncoding=$encoding")
+        args += listOf("commit", "--allow-empty", "-F", messageFile.toString())
+        val process = ProcessBuilder(args)
+            .directory(workRepo.toFile())
+            .redirectErrorStream(true)
+            .apply { environment().putAll(env) }
+            .start()
+        val output = process.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
+        val code = process.waitFor()
+        assertEquals("git commit -F failed ($code): $output", 0, code)
         return runGit(workRepo, "rev-parse", "HEAD")
     }
 

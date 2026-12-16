@@ -74,7 +74,19 @@ object CleanPushOptions {
         return validateCleanArgs(options.otherArgs)
     }
 
-    private fun validateCleanArgs(args: List<String>): String? {
+    /**
+     * Regular pushes that generate squash/author commits keep the user's own
+     * options (MR target, tags, hooks, lease, ...), but free-form arguments are
+     * still limited to push options so they cannot add another refspec and push
+     * the original commits beside the generated ones.
+     */
+    fun validateGeneratedPushArgs(options: PushOptions): String? =
+        validatePushOptionOnlyArgs(options.otherArgs, "when commits are generated")
+
+    private fun validateCleanArgs(args: List<String>): String? =
+        validatePushOptionOnlyArgs(args, "in clean mode")
+
+    private fun validatePushOptionOnlyArgs(args: List<String>, context: String): String? {
         var index = 0
         while (index < args.size) {
             val arg = args[index].trim()
@@ -82,13 +94,13 @@ object CleanPushOptions {
                 arg == SHORT_PUSH_OPTION || arg == PUSH_OPTION -> {
                     val next = args.getOrNull(index + 1)
                     if (next == null || next.isBlank()) {
-                        return "'$arg' must be followed by a push option value in clean mode."
+                        return "'$arg' must be followed by a push option value $context."
                     }
                     index += 2
                 }
                 arg.startsWith("$PUSH_OPTION=") || arg.startsWith("$SHORT_PUSH_OPTION=") -> {
                     if (arg.substringAfter('=').isBlank()) {
-                        return "'$arg' must contain a push option value in clean mode."
+                        return "'$arg' must contain a push option value $context."
                     }
                     index += 1
                 }
@@ -97,7 +109,7 @@ object CleanPushOptions {
                     // Git accepts -oVALUE as an attached push option.
                     index += 1
                 }
-                else -> return "'$arg' is not allowed in clean mode. " +
+                else -> return "'$arg' is not allowed $context. " +
                     "Use the checkboxes or a -o/--push-option value."
             }
         }

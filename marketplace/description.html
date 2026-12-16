@@ -38,9 +38,23 @@ anything is pushed.</p>
       target edits are preserved.</li>
   <li><b>Clean branches for ticket MRs</b> — rebuild each ticket's selected commits on
       top of the base branch with three-way merges, without checkout, worktree or history
-      rewriting. Preview the base, target branch, clean SHA and commit count before
+      rewriting. Preview the base, target branch, generated tip and commit count before
       pushing; a conflict stops that group and lists its paths. Clean MRs target the base
       branch, request squash, and contain only the ticket's own commits.</li>
+  <li><b>Squash commits in both modes</b> — a master <b>Squash commits</b> checkbox
+      auto-ticks every row's Squash box, and per-row or multi-row controls let you adjust
+      it. Consecutive ticked commits of one target branch (oldest first) become one
+      generated commit; unticked commits stay separate. Clean branches apply squash to
+      every ticket's rebuilt chain. A regular push rebuilds only branches whose selected
+      rows have a Squash tick or an author edit, previews their generated tips, and keeps
+      original commits, refspecs and regular push options for the other branches. The
+      ancestor warning applies only to branches still pushing original commits.</li>
+  <li><b>Editable author per commit</b> — the Author column is editable as
+      <code>Name &lt;email&gt;</code>; invalid selected authors block PUSH. Clean commits,
+      squashed commits and regular-mode rebuilt commits use the edited author. A squashed
+      commit takes its author and author date from the newest ticked commit; full messages
+      are decoded using each commit's declared encoding, joined oldest to newest and
+      written as UTF-8. The local branch, index and working tree stay untouched.</li>
   <li><b>GitLab push options</b> — the MR target is a single-choice dropdown
       (<b>None</b> plus presets such as <code>merge_request.target=hotfix</code> and
       <code>merge_request.target=formal</code>); the other options, such as
@@ -68,7 +82,11 @@ anything is pushed.</p>
       HEAD moved, the dialog refreshes and keeps selections by commit hash instead
       of pushing an outdated plan.</li>
   <li><b>Ancestor warning</b> — Git always sends a commit's ancestors. The plugin
-      lists any unselected commits that would be included and asks for confirmation.</li>
+      lists any unselected commits that would be included and asks for confirmation.
+      Branches rebuilt for squash or author edits no longer trigger it.</li>
+  <li><b>Branch editor fix</b> — editing the target branch no longer logs the IDE error
+      “Attempt to mutate in notification”; filtering is asynchronous and keeps the typed
+      text and caret.</li>
 </ul>
 
 <h2>Requirements</h2>
@@ -79,8 +97,9 @@ anything is pushed.</p>
   <li>Git 2.40 or newer for clean branches (<code>git merge-tree --write-tree</code>).</li>
   <li>An upstream branch and a fetched remote-tracking base (for example
       <code>origin/master</code>) are required for clean branches.</li>
-  <li>Clean branches currently require a local Git executable; WSL and remote
-      Git interpreters are not supported in 1.2.x.</li>
+  <li>Clean branches, squash and author rebuilds currently require a local Git
+      executable; WSL and remote Git interpreters are not supported for these
+      operations yet.</li>
 </ul>
 
 <h2>Usage</h2>
@@ -89,10 +108,16 @@ anything is pushed.</p>
   <li>Open <b>VCS | Git | Custom Push...</b>.</li>
   <li>Tick the commits to push and browse their changed files.</li>
   <li>Set the target branch for each commit or selected group.</li>
-  <li>Tick <b>Clean branches (one MR per ticket)</b> to isolate each ticket. Press
-      <b>PUSH</b>, review the clean preview, then confirm.</li>
-  <li>Choose push options if needed. For a normal push, review the confirmation if Git
-      will include ancestor commits. The result notification/dialog reports every branch.</li>
+  <li>Optional: click an Author cell to edit it as <code>Name &lt;email&gt;</code>, and
+      tick <b>Squash commits</b> (or individual row boxes) to fold consecutive ticked
+      commits of a ticket into one generated commit.</li>
+  <li>Tick <b>Clean branches (one MR per ticket)</b> to isolate each ticket and apply
+      squash/author edits to every rebuilt chain. Press <b>PUSH</b>, review the clean
+      preview, then confirm.</li>
+  <li>To keep regular push options, leave Clean branches unticked. If any selected row has
+      a Squash tick or author edit, review the <b>Generated Commit Preview</b>; the other
+      branches keep their original commits. Otherwise review the ancestor confirmation if
+      Git will include extra commits. The result notification/dialog reports every branch.</li>
 </ol>
 
 <h2>Privacy</h2>
@@ -122,7 +147,16 @@ configuration.</p>
 <ul>
   <li>逐提交指定目标分支，也支持多选批量设置。</li>
   <li>按目标分支分组，一次操作推送多个分支，refspec 使用完整提交 SHA。</li>
-  <li>Clean branch：按单号生成独立分支/MR，预览 clean SHA 后再推送；冲突单号不会推送。</li>
+  <li>Clean branch：按单号生成独立分支/MR，预览生成 tip 后再推送；冲突单号不会推送。</li>
+  <li>Squash 与 Author 修改（两种模式都支持）：Author 列可逐行编辑为
+      <code>Name &lt;email&gt;</code>，选中行格式错误会阻止 PUSH；<b>Squash commits</b>
+      总开关自动勾选每行 Squash，也可逐行或多选调整。同一目标分支内从旧到新连续的勾选提交合成
+      一个生成提交，未勾选的保持独立。Clean branches 对所有重建组生效；普通推送只重建带 Squash
+      勾选或 author 修改的目标分支，先弹出 Generated Commit Preview，其余分支仍推原提交并沿用普通
+      push options；祖先警告只对仍推原提交的分支显示。合并提交取最新 ticked 提交的 author/日期，
+      完整信息按各自声明的编码严格解码后从旧到新拼接并写成 UTF-8。本地分支、索引与工作区不变。</li>
+  <li>修复分支名编辑时的 IDE 报错：在目标分支下拉中输入不再触发
+      “Attempt to mutate in notification”，过滤异步执行并保留输入文本与光标。</li>
   <li>变更文件树：目录累计文件数，文件使用原生 VCS 状态颜色/图标；摘要分别统计
       added / renamed / copied / modified / deleted，与文件树使用同一状态模型。</li>
   <li>双击文件、Ctrl+D 或 Show Diff 打开原生 diff；选中提交时不会自动计算 diff。</li>
@@ -151,13 +185,15 @@ configuration.</p>
       不写项目本地文件。</li>
   <li>目标分支下拉合并远端/本地分支，支持输入过滤。</li>
   <li>Refresh 按钮；HEAD 变化时自动刷新并按 commit hash 保留已选和目标分支。</li>
-  <li>Git 祖先规则提示：会明确列出目标分支额外携带的未勾选提交，让用户确认。</li>
+  <li>Git 祖先规则提示：会明确列出目标分支额外携带的未勾选提交，让用户确认；因 Squash/author
+      修改而重建的分支不再提示。</li>
 </ul>
 
 <p><b>兼容：</b>PyCharm / IntelliJ IDEA 2025.2（build 252）到 2026.3（build 263.*）。</p>
 
-<p><b>Clean branch 需要：</b>Git 2.40+；当前分支配置 upstream，并已 fetch 远端 base
-（例如 origin/master）；当前仅支持本地 Git 可执行文件（WSL/远程 Git 在 1.2.x 不支持该操作）。</p>
+<p><b>Clean branch / Squash / Author 重建需要：</b>Git 2.40+；当前分支配置 upstream，并已 fetch 远端 base
+（例如 origin/master）；当前仅支持本地 Git 可执行文件（WSL/远程 Git 暂不支持这些操作）。
+如果远端 ticket 分支已有旧提交，生成 tip 可能需要新分支或 Force with lease。</p>
 
 <p><b>许可证：</b>MIT。<a href="https://github.com/razerdp/custom-multi-branch-push">源码</a> ·
 <a href="https://github.com/razerdp/custom-multi-branch-push/issues">问题反馈</a> ·

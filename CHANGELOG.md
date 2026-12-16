@@ -4,6 +4,61 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
+## [1.3.0] - 2026-12-16
+
+### Added
+
+- Per-row Squash checkboxes plus a master **Squash commits** checkbox that
+  auto-ticks every row. The toolbar can tick or untick several selected rows at
+  once. Inside one target branch, consecutive ticked commits (oldest first) are
+  folded into one generated commit while unticked commits stay separate.
+- Editable author for generated commits: the Author column shows
+  `Name <email>` for every selected commit and can be edited per row. Invalid
+  author text on a selected row blocks PUSH until fixed.
+- Squash and author edits work in both push modes:
+  - **Clean branches** rebuilds every ticket from the remote base as before and
+    now applies the Squash ticks and author edits to the generated commits.
+  - A **regular push** rebuilds only the target branches whose selected rows have
+    a Squash tick or an author edit. Those branches push their generated tip,
+    while all other branches keep their original commits and refspecs. The
+    regular push options (MR target, presets, hooks, tags, force-with-lease) are
+    used unchanged. A preview lists the generated tips before anything is pushed.
+- Squashed runs preserve the newest ticked commit's author identity and author
+  date, including an author edit made on that newest row; edits on older ticked
+  rows are not used because those commits are folded away. Full messages are
+  decoded strictly with each commit's declared `encoding` header (UTF-8 when
+  absent), joined oldest to newest with a blank line between them and written as
+  UTF-8. Unsupported or undecodable messages fail the group with a clear error
+  instead of producing corrupted text. Unticked commits keep their own author,
+  message and author date, with only name/email replaced when edited.
+
+### Changed
+
+- Regular-push ancestor warnings are suppressed only for rebuilt branches; groups
+  still pushing original commits keep the warning. When commits are generated,
+  free-form Other options are limited to `-o` / `--push-option` values so they
+  cannot add another refspec beside the generated tip.
+- Generated commits, including squashed intermediates, are referenced by the
+  temporary anchor while they are built and cleaned up on cancellation, preview
+  cancel, HEAD change, preparation errors and after the push. Local branches,
+  the index and the working tree stay untouched.
+
+### Fixed
+
+- Editing the target branch no longer logs `IllegalStateException: Attempt to
+  mutate in notification` in the IDE. `BranchComboEditor` used to replace the
+  combo model synchronously from its `DocumentListener`; filtering is now
+  coalesced to a later EDT turn, preserves the typed text and caret, and ignores
+  stale callbacks after editing stops (`idea.log` entries blamed on
+  `BranchComboEditor.refilter` in 1.0.4 through 1.2.4).
+
+### Tests
+
+- Added tests for author parsing/validation, squash unit planning, regular-mode
+  rebuild classification, generated push argument validation, real Git squash
+  and partial-squash commits (trees, parents, authors, dates, messages, anchors
+  and conflicts) and the Swing branch editor regression.
+
 ## [1.2.4] - 2026-12-08
 
 ### Changed

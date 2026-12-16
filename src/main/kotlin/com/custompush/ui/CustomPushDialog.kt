@@ -1,5 +1,6 @@
 package com.custompush.ui
 
+import com.custompush.core.AuthorText
 import com.custompush.core.AutoBranchConfig
 import com.custompush.core.AutoBranchNaming
 import com.custompush.core.BackgroundHeadCheck
@@ -13,6 +14,8 @@ import com.custompush.core.PushOptionSelection
 import com.custompush.core.PushOptions
 import com.custompush.core.PushPlan
 import com.custompush.core.PushPlanBuilder
+import com.custompush.core.RebuildPlanner
+import com.custompush.core.RewriteChoices
 import com.custompush.git.CleanBase
 import com.custompush.git.CleanBranchCreator
 import com.custompush.git.GitGateway
@@ -64,6 +67,8 @@ data class PushRequest(
     val plan: PushPlan,
     val options: PushOptions,
     val cleanRequest: CleanPushRequest? = null,
+    /** Regular push whose squash/author-edited groups were rebuilt for this run. */
+    val rewrittenRequest: CleanPushRequest? = null,
 )
 
 /**
@@ -74,7 +79,11 @@ private data class MrTargetChoice(val value: String?) {
     override fun toString(): String = value ?: "None"
 }
 
-/** Prepared clean branches, their base and the options confirmed in the preview. */
+/**
+ * Prepared generated commits, their base and the options confirmed in the
+ * preview. Used by clean mode for every group and by regular mode for the
+ * branches rebuilt because of a squash tick or an author edit.
+ */
 data class CleanPushRequest(
     val plan: CleanBranchPlan,
     val base: CleanBase,
@@ -158,6 +167,18 @@ class CustomPushDialog(
             updateMrTargetEnabled()
         }
     }
+    private var syncingSquashAll = false
+    private val squashAllCheck = JBCheckBox("Squash commits").apply {
+        toolTipText = "Auto-tick the Squash box of every row. Inside one target branch, consecutive ticked " +
+            "commits (oldest first) become one generated commit; 2+ ticked commits are squashed. " +
+            "Untick individual rows to keep them separate. A squashed commit takes its author and author " +
+            "date from the newest ticked commit (edit that row's Author to change it); older ticked rows' " +
+            "author edits are not used because those commits are folded away. Ticked commits are rebuilt " +
+            "for this push only; the local branch and its original commits stay unchanged."
+        addActionListener {
+            if (!syncingSquashAll) tableModel.setAllSquash(isSelected)
+        }
+    }
     private val otherOptionsField = JBTextField(initialSelection.otherOptionsText)
     private val presetChecks: List<Pair<String, JBCheckBox>> = buildPresetChecks()
 
@@ -170,9 +191,13 @@ class CustomPushDialog(
         setOKButtonText("PUSH")
         setCancelButtonText("CANCEL")
         setOKActionEnabled(snapshot.commits.isNotEmpty())
-        setSize(1200, 720)
-        tableModel.onChange = { updateSummary() }
+        setSize(1320, 760)
+        tableModel.onChange = {
+            syncSquashAllCheck()
+            updateSummary()
+        }
         updateHeader()
+        syncSquashAllCheck()
         updateSummary()
         updateMrTargetEnabled()
         if (snapshot.commits.isNotEmpty()) {
@@ -217,20 +242,23 @@ class CustomPushDialog(
             showError("Fix the target branch names first:\n$details")
             return
         }
+        val invalidAuthors = tableModel.invalidAuthors()
+        if (invalidAuthors.isNotEmpty()) {
+            val details = invalidAuthors.take(6).joinToString("\n") { (index, problem) ->
+                "${tableModel.rows[index].commit.shortHash}: $problem"
+            }
+            showError("Fix the author fields first (format: Name <email>):\n$details")
+            return
+        }
 
-        val plan = PushPlanBuilder.build(
-            snapshot.commits,
-            tableModel.selectedHashes(),
-            tableModel.targetByHash(),
-            snapshot.defaultRemote,
-            snapshot.defaultTargetBranch,
-        )
+        val plan = rawPlan()
         if (!plan.isPushable) {
             showError(plan.errors.joinToString("\n").ifBlank { "Select at least one commit to push." })
             return
         }
 
         val options = buildOptions(showError = true) ?: return
+        val choices = tableModel.rewriteChoices()
 
         // Clean branches replay the selected commits from the base, so the
         // ancestor warning of a regular push does not apply. Clean mode always
@@ -238,32 +266,63 @@ class CustomPushDialog(
         // is not relevant there.
         if (cleanCheck.isSelected) {
             rememberOptions()
-            prepareCleanBranches(plan, options)
+            prepareCleanBranches(plan, options, choices)
             return
+        }
+
+        val rebuiltBranches = RebuildPlanner.branchesToRebuild(plan, choices)
+        if (rebuiltBranches.isNotEmpty()) {
+            CleanPushOptions.validateGeneratedPushArgs(options)?.let { problem ->
+                showError(problem)
+                return
+            }
+        }
+        val displayPlan = if (rebuiltBranches.isEmpty()) {
+            plan
+        } else {
+            rawPlan(rebuiltBranches)
         }
 
         if (!confirmMrTarget(options)) return
         rememberOptions()
 
-        if (plan.warnings.isNotEmpty()) {
-            val message = buildString {
-                append("Git cannot push only a subset of a branch's history: pushing a commit also sends all of its ancestors.\n\n")
-                plan.warnings.forEach { append("- ").append(it).append('\n') }
-                append("\nThe affected branches will contain those extra commits. ")
-                append("To isolate arbitrary interleaved commits, tick 'Clean branches (one MR per ticket)' ")
-                append("to rebuild each ticket from the base without ancestor commits, or use a rebase/cherry-pick workflow.\n\n")
-                append("Continue with the push?")
-            }
-            val answer = Messages.showYesNoDialog(
-                project,
-                message,
-                "Git Ancestor Warning",
-                Messages.getWarningIcon(),
-            )
-            if (answer != Messages.YES) return
-        }
+        if (!confirmAncestorWarning(displayPlan)) return
 
-        startHeadCheck(plan, options)
+        if (rebuiltBranches.isNotEmpty()) {
+            prepareRewrittenBranches(plan, options, choices, rebuiltBranches)
+        } else {
+            startHeadCheck(plan, options, expectedChoices = choices)
+        }
+    }
+
+    /** The plan built from the current table state, with original commit tips. */
+    private fun rawPlan(rebuiltBranches: Set<String> = emptySet()): PushPlan = PushPlanBuilder.build(
+        snapshot.commits,
+        tableModel.selectedHashes(),
+        tableModel.targetByHash(),
+        snapshot.defaultRemote,
+        snapshot.defaultTargetBranch,
+        rebuiltBranches,
+    )
+
+    /** Confirms Git's ancestor rule for the branches that still push original commits. */
+    private fun confirmAncestorWarning(plan: PushPlan): Boolean {
+        if (plan.warnings.isEmpty()) return true
+        val message = buildString {
+            append("Git cannot push only a subset of a branch's history: pushing a commit also sends all of its ancestors.\n\n")
+            plan.warnings.forEach { append("- ").append(it).append('\n') }
+            append("\nThe affected branches will contain those extra commits. ")
+            append("To isolate arbitrary interleaved commits, tick 'Clean branches (one MR per ticket)' ")
+            append("to rebuild each ticket from the base without ancestor commits, or use a rebase/cherry-pick workflow.\n\n")
+            append("Continue with the push?")
+        }
+        val answer = Messages.showYesNoDialog(
+            project,
+            message,
+            "Git Ancestor Warning",
+            Messages.getWarningIcon(),
+        )
+        return answer == Messages.YES
     }
 
     private fun buildOptions(showError: Boolean): PushOptions? = try {
@@ -392,17 +451,22 @@ class CustomPushDialog(
         return checks.map { (value, check) -> value to check }
     }
 
+    private fun canStartPreparation(): Boolean {
+        if (cleanPrepareInProgress || headCheckInProgress) return false
+        if (refreshing) {
+            setStatus("Please wait for the commit list refresh to finish.", warning = false)
+            return false
+        }
+        return true
+    }
+
     /**
      * Resolves the clean base and replays every group on top of it in one
      * background task. The original branch is never checked out or modified;
      * anchors are removed as soon as the run stops without a preview.
      */
-    private fun prepareCleanBranches(plan: PushPlan, options: PushOptions) {
-        if (cleanPrepareInProgress || headCheckInProgress) return
-        if (refreshing) {
-            setStatus("Please wait for the commit list refresh to finish.", warning = false)
-            return
-        }
+    private fun prepareCleanBranches(plan: PushPlan, options: PushOptions, choices: RewriteChoices) {
+        if (!canStartPreparation()) return
         if (snapshot.upstreamBranchName == null) {
             // Without an upstream, defaultTargetBranch falls back to the current
             // branch; replaying the selected commits on top of that tip would
@@ -424,7 +488,12 @@ class CustomPushDialog(
             showError(problem)
             return
         }
-        val cleanPlan = CleanBranchPlanner.build(plan, snapshot.defaultTargetBranch)
+        val cleanPlan = CleanBranchPlanner.build(
+            plan,
+            snapshot.defaultTargetBranch,
+            squashHashes = choices.squashHashes,
+            authorOverrides = choices.authorOverrides,
+        )
         if (cleanPlan.errors.isNotEmpty()) {
             showError(cleanPlan.errors.joinToString("\n"))
             return
@@ -433,126 +502,211 @@ class CustomPushDialog(
             showError("Select at least one commit to push.")
             return
         }
+        startPreparation(plan, options, cleanPlan, choices, rewritten = false)
+    }
+
+    /**
+     * Regular push with a few groups rebuilt: branches whose selected commits
+     * include a Squash tick or an author edit are replayed from the remote base
+     * so they can be pushed as generated commits. Groups without edits keep
+     * pushing their original commits with the user's regular push options.
+     */
+    private fun prepareRewrittenBranches(
+        plan: PushPlan,
+        options: PushOptions,
+        choices: RewriteChoices,
+        branches: Set<String>,
+    ) {
+        if (!canStartPreparation()) return
+        if (snapshot.upstreamBranchName == null) {
+            showError(
+                "Squash and author edits rebuild the affected commits from an upstream base branch " +
+                    "(for example origin/master). Configure the current branch's upstream and try again.",
+            )
+            return
+        }
+        if (!gateway.isLocalGit()) {
+            showError(
+                "Squash and author edits currently require a local Git executable. " +
+                    "WSL and remote Git interpreters are not supported for this operation.",
+            )
+            return
+        }
+        val rebuildPlan = CleanBranchPlanner.build(
+            plan,
+            snapshot.defaultTargetBranch,
+            squashHashes = choices.squashHashes,
+            authorOverrides = choices.authorOverrides,
+            onlyBranches = branches,
+            forbidBaseTarget = false,
+        )
+        if (rebuildPlan.errors.isNotEmpty()) {
+            showError(rebuildPlan.errors.joinToString("\n"))
+            return
+        }
+        if (rebuildPlan.groups.isEmpty()) {
+            showError("Select at least one commit to push.")
+            return
+        }
+        startPreparation(plan, options, rebuildPlan, choices, rewritten = true)
+    }
+
+    /**
+     * Runs one background preparation for [rebuildPlan]. All groups are replayed
+     * on top of the resolved remote base in [CleanBranchCreator]; the preview
+     * then decides whether the anchors are kept for the push or deleted.
+     */
+    private fun startPreparation(
+        pushPlan: PushPlan,
+        options: PushOptions,
+        rebuildPlan: CleanBranchPlan,
+        choices: RewriteChoices,
+        rewritten: Boolean,
+    ) {
         cleanPrepareInProgress = true
         refreshButton.isEnabled = false
         setOKActionEnabled(false)
-        setStatus("Preparing clean branches...", warning = false)
+        val what = if (rewritten) "generated commits" else "clean branches"
+        setStatus("Preparing $what...", warning = false)
         val creator = gateway.newCleanBranchCreator(repository, snapshot.defaultRemote)
 
-        ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Preparing clean branches", true) {
-            private var resolvedBase: CleanBase? = null
-            private val prepared = mutableListOf<PreparedCleanGroup>()
-            private var cancelledDuringRun = false
+        ProgressManager.getInstance().run(
+            object : Task.Backgroundable(project, "Preparing $what", true) {
+                private var resolvedBase: CleanBase? = null
+                private val prepared = mutableListOf<PreparedCleanGroup>()
+                private var cancelledDuringRun = false
 
-            override fun run(indicator: ProgressIndicator) {
-                try {
-                    indicator.text = "Resolving clean branch base..."
-                    val base = creator.resolveBase(cleanPlan.baseBranch)
-                    resolvedBase = base
-                    for (group in cleanPlan.groups) {
-                        if (indicator.isCanceled) {
-                            cancelledDuringRun = true
-                            cleanupCleanAnchors(creator, cleanPlan)
-                            return
+                override fun run(indicator: ProgressIndicator) {
+                    try {
+                        indicator.text = "Resolving base branch..."
+                        val base = creator.resolveBase(rebuildPlan.baseBranch)
+                        resolvedBase = base
+                        for (group in rebuildPlan.groups) {
+                            if (indicator.isCanceled) {
+                                cancelledDuringRun = true
+                                cleanupCleanAnchors(creator, rebuildPlan)
+                                return
+                            }
+                            indicator.text = "Preparing ${group.branch}"
+                            indicator.text2 = "0/${group.commitCount}"
+                            val result = creator.prepareGroup(
+                                group = group,
+                                baseCommit = base.commit,
+                                isCancelled = { indicator.isCanceled },
+                                onCommit = { index, total, commit ->
+                                    indicator.text = "Preparing ${group.branch}"
+                                    indicator.text2 = "$index/$total ${commit.shortHash} ${commit.subject}"
+                                },
+                            )
+                            prepared += result
+                            if (indicator.isCanceled) {
+                                cancelledDuringRun = true
+                                cleanupCleanAnchors(creator, rebuildPlan)
+                                return
+                            }
                         }
-                        indicator.text = "Clean branch ${group.branch}"
-                        indicator.text2 = "0/${group.commitCount}"
-                        val result = creator.prepareGroup(
-                            group = group,
-                            baseCommit = base.commit,
-                            isCancelled = { indicator.isCanceled },
-                            onCommit = { index, total, commit ->
-                                indicator.text = "Clean branch ${group.branch}"
-                                indicator.text2 = "$index/$total ${commit.shortHash} ${commit.subject}"
-                            },
-                        )
-                        prepared += result
-                        if (indicator.isCanceled) {
-                            cancelledDuringRun = true
-                            cleanupCleanAnchors(creator, cleanPlan)
-                            return
-                        }
+                    } catch (ex: Exception) {
+                        cleanupCleanAnchors(creator, rebuildPlan)
+                        throw ex
                     }
-                } catch (ex: Exception) {
-                    cleanupCleanAnchors(creator, cleanPlan)
-                    throw ex
                 }
-            }
 
-            override fun onSuccess() {
-                if (isDisposed) {
-                    cleanupCleanAnchorsAsync(creator, cleanPlan)
-                    return
+                override fun onSuccess() {
+                    if (isDisposed) {
+                        cleanupCleanAnchorsAsync(creator, rebuildPlan)
+                        return
+                    }
+                    finishPreparation()
+                    if (cancelledDuringRun) {
+                        setStatus("Preparation cancelled.", warning = false)
+                        cleanupCleanAnchorsAsync(creator, rebuildPlan)
+                        return
+                    }
+                    val base = resolvedBase
+                    if (base == null) {
+                        setStatus("Base branch was not resolved.", warning = true)
+                        showError("Base branch was not resolved. Fetch the remote branch and try again.")
+                        return
+                    }
+                    showPreparedPreview(
+                        pushPlan, options, rebuildPlan, base, prepared.toList(), creator, choices, rewritten,
+                    )
                 }
-                finishPreparation()
-                if (cancelledDuringRun) {
-                    setStatus("Clean branch preparation cancelled.", warning = false)
-                    cleanupCleanAnchorsAsync(creator, cleanPlan)
-                    return
-                }
-                val base = resolvedBase
-                if (base == null) {
-                    setStatus("Clean branch base was not resolved.", warning = true)
-                    showError("Clean branch base was not resolved. Fetch the remote branch and try again.")
-                    return
-                }
-                showCleanPreview(plan, options, cleanPlan, base, prepared.toList(), creator)
-            }
 
-            override fun onCancel() {
-                if (isDisposed) {
-                    cleanupCleanAnchorsAsync(creator, cleanPlan)
-                    return
+                override fun onCancel() {
+                    if (isDisposed) {
+                        cleanupCleanAnchorsAsync(creator, rebuildPlan)
+                        return
+                    }
+                    finishPreparation()
+                    setStatus("Preparation cancelled.", warning = false)
+                    cleanupCleanAnchorsAsync(creator, rebuildPlan)
                 }
-                finishPreparation()
-                setStatus("Clean branch preparation cancelled.", warning = false)
-                cleanupCleanAnchorsAsync(creator, cleanPlan)
-            }
 
-            override fun onThrowable(error: Throwable) {
-                if (isDisposed) {
-                    cleanupCleanAnchorsAsync(creator, cleanPlan)
-                    return
+                override fun onThrowable(error: Throwable) {
+                    if (isDisposed) {
+                        cleanupCleanAnchorsAsync(creator, rebuildPlan)
+                        return
+                    }
+                    finishPreparation()
+                    val message = error.message ?: error.toString()
+                    setStatus("Preparation failed: $message", warning = true)
+                    cleanupCleanAnchorsAsync(creator, rebuildPlan)
+                    showError("Cannot prepare ${if (rewritten) "generated commits" else "clean branches"}: $message")
                 }
-                finishPreparation()
-                val message = error.message ?: error.toString()
-                setStatus("Clean branch preparation failed: $message", warning = true)
-                cleanupCleanAnchorsAsync(creator, cleanPlan)
-                showError("Cannot prepare clean branches: $message")
-            }
 
-            private fun finishPreparation() {
-                cleanPrepareInProgress = false
-                refreshButton.isEnabled = true
-                setOKActionEnabled(tableModel.rows.isNotEmpty())
-            }
-        })
+                private fun finishPreparation() {
+                    cleanPrepareInProgress = false
+                    refreshButton.isEnabled = true
+                    setOKActionEnabled(tableModel.rows.isNotEmpty())
+                }
+            },
+        )
     }
 
-    private fun showCleanPreview(
+    private fun showPreparedPreview(
         plan: PushPlan,
         options: PushOptions,
-        cleanPlan: CleanBranchPlan,
+        rebuildPlan: CleanBranchPlan,
         base: CleanBase,
         prepared: List<PreparedCleanGroup>,
         creator: CleanBranchCreator,
+        choices: RewriteChoices,
+        rewritten: Boolean,
     ) {
         if (isDisposed) {
-            cleanupCleanAnchorsAsync(creator, cleanPlan)
+            cleanupCleanAnchorsAsync(creator, rebuildPlan)
             return
         }
-        val accepted = CleanBranchPreviewDialog(project, cleanPlan, base, prepared).showAndGet()
+        val rebuiltBranches = rebuildPlan.groups.map { it.branch }.toSet()
+        val unmodifiedBranchCount = if (rewritten) {
+            plan.groups.count { it.branch !in rebuiltBranches }
+        } else {
+            0
+        }
+        val accepted = CleanBranchPreviewDialog(
+            project, rebuildPlan, base, prepared, rewrittenMode = rewritten,
+            unmodifiedBranchCount = unmodifiedBranchCount,
+        ).showAndGet()
         if (!accepted) {
-            cleanupCleanAnchorsAsync(creator, cleanPlan)
+            cleanupCleanAnchorsAsync(creator, rebuildPlan)
             refreshButton.isEnabled = true
             setOKActionEnabled(tableModel.rows.isNotEmpty())
-            setStatus("Clean branch preview cancelled.", warning = false)
+            setStatus(
+                if (rewritten) "Generated commit preview cancelled." else "Clean branch preview cancelled.",
+                warning = false,
+            )
             return
         }
-        startHeadCheck(plan, options, CleanPushRequest(cleanPlan, base, prepared, options, creator))
+        val request = CleanPushRequest(rebuildPlan, base, prepared, options, creator)
+        if (rewritten) {
+            startHeadCheck(plan, options, rewrittenRequest = request, expectedChoices = choices)
+        } else {
+            startHeadCheck(plan, options, cleanRequest = request, expectedChoices = choices)
+        }
     }
 
-    /** Best-effort removal of the temporary clean anchors; safe to call twice. */
+    /** Best-effort removal of the temporary anchors; safe to call twice. */
     private fun cleanupCleanAnchors(creator: CleanBranchCreator, plan: CleanBranchPlan) {
         runCatching { creator.deleteAllAnchorRefs(plan.groups.map { it.branch }) }
     }
@@ -561,10 +715,17 @@ class CustomPushDialog(
         ApplicationManager.getApplication().executeOnPooledThread { cleanupCleanAnchors(creator, plan) }
     }
 
+    private fun cleanupPreparedRequests(cleanRequest: CleanPushRequest?, rewrittenRequest: CleanPushRequest?) {
+        cleanRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
+        rewrittenRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
+    }
+
     private fun startHeadCheck(
         plan: PushPlan,
         options: PushOptions,
         cleanRequest: CleanPushRequest? = null,
+        rewrittenRequest: CleanPushRequest? = null,
+        expectedChoices: RewriteChoices = RewriteChoices(),
     ) {
         headCheckInProgress = true
         refreshButton.isEnabled = false
@@ -573,12 +734,12 @@ class CustomPushDialog(
         val expected = LiveHeadState(snapshot.currentBranch, snapshot.headOid)
         headCheck.start { live ->
             if (isDisposed) {
-                cleanRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
+                cleanupPreparedRequests(cleanRequest, rewrittenRequest)
                 return@start
             }
             headCheckInProgress = false
             if (live == null) {
-                cleanRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
+                cleanupPreparedRequests(cleanRequest, rewrittenRequest)
                 refreshButton.isEnabled = true
                 setStatus("Cannot read HEAD for the current branch.", warning = true)
                 setOKActionEnabled(tableModel.rows.isNotEmpty())
@@ -586,37 +747,47 @@ class CustomPushDialog(
                 return@start
             }
             if (live.branch != expected.branch || live.oid != expected.oid) {
-                cleanRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
+                cleanupPreparedRequests(cleanRequest, rewrittenRequest)
                 refreshSnapshot(fromPush = true)
                 return@start
             }
             if (refreshing) {
+                cleanupPreparedRequests(cleanRequest, rewrittenRequest)
                 setStatus("Please wait for the commit list refresh to finish.", warning = false)
                 return@start
             }
 
             // The user can still edit the dialog while Git checks HEAD. Never
             // push a request that differs from the one the user confirmed.
-            val currentPlan = PushPlanBuilder.build(
-                snapshot.commits,
-                tableModel.selectedHashes(),
-                tableModel.targetByHash(),
-                snapshot.defaultRemote,
-                snapshot.defaultTargetBranch,
-            )
+            // An in-progress cell edit or an invalid author is not represented
+            // by rewriteChoices() (an invalid edit parses as "no override"), so
+            // check both explicitly instead of trusting plan equality alone.
+            val editingNow = table.isEditing
+            val invalidAuthorsNow = tableModel.invalidAuthors()
+            val currentPlan = rawPlan()
             val currentOptions = buildOptions(showError = false)
             val cleanSelectionChanged = cleanCheck.isSelected != (cleanRequest != null)
-            if (currentPlan != plan || currentOptions != options || cleanSelectionChanged) {
-                cleanRequest?.let { cleanupCleanAnchorsAsync(it.creator, it.plan) }
+            val currentChoices = tableModel.rewriteChoices()
+            if (editingNow || invalidAuthorsNow.isNotEmpty() || currentPlan != plan ||
+                currentOptions != options || cleanSelectionChanged || currentChoices != expectedChoices
+            ) {
+                cleanupPreparedRequests(cleanRequest, rewrittenRequest)
                 refreshButton.isEnabled = true
                 setOKActionEnabled(tableModel.rows.isNotEmpty())
-                setStatus("The dialog changed while HEAD was being checked. Review the list and press PUSH again.", warning = true)
+                val message = if (editingNow) {
+                    "Finish editing the cell, then review the list and press PUSH again."
+                } else if (invalidAuthorsNow.isNotEmpty()) {
+                    "An author is invalid (use Name <email>). Fix it and press PUSH again."
+                } else {
+                    "The dialog changed while HEAD was being checked. Review the list and press PUSH again."
+                }
+                setStatus(message, warning = true)
                 return@start
             }
 
             setStatus("", warning = false)
             setOKActionEnabled(tableModel.rows.isNotEmpty())
-            pushRequest = PushRequest(plan, options, cleanRequest)
+            pushRequest = PushRequest(plan, options, cleanRequest, rewrittenRequest)
             super.doOKAction()
         }
     }
@@ -628,23 +799,32 @@ class CustomPushDialog(
         table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION)
         table.autoResizeMode = JTable.AUTO_RESIZE_ALL_COLUMNS
         updateEmptyText()
-        table.columnModel.getColumn(1).preferredWidth = 70
-        table.columnModel.getColumn(2).preferredWidth = 230
-        table.columnModel.getColumn(3).preferredWidth = 95
-        table.columnModel.getColumn(4).preferredWidth = 115
-        table.columnModel.getColumn(5).apply {
-            preferredWidth = 235
-            minWidth = 180
-        }
-        table.columnModel.getColumn(0).apply {
+        table.columnModel.getColumn(CommitTableModel.COL_CHECK).apply {
             preferredWidth = 28
             minWidth = 28
             maxWidth = 28
         }
+        table.columnModel.getColumn(CommitTableModel.COL_HASH).preferredWidth = 70
+        table.columnModel.getColumn(CommitTableModel.COL_SUBJECT).preferredWidth = 230
+        table.columnModel.getColumn(CommitTableModel.COL_AUTHOR).apply {
+            preferredWidth = 210
+            minWidth = 150
+            cellRenderer = AuthorCellRenderer()
+        }
+        table.columnModel.getColumn(CommitTableModel.COL_DATE).preferredWidth = 120
+        table.columnModel.getColumn(CommitTableModel.COL_TARGET).apply {
+            preferredWidth = 235
+            minWidth = 180
+        }
+        table.columnModel.getColumn(CommitTableModel.COL_SQUASH).apply {
+            preferredWidth = 62
+            minWidth = 58
+            maxWidth = 72
+        }
 
         branchEditor.setBranches(snapshot.knownTargetBranches)
-        table.columnModel.getColumn(5).cellEditor = branchEditor
-        table.columnModel.getColumn(5).cellRenderer = TargetCellRenderer()
+        table.columnModel.getColumn(CommitTableModel.COL_TARGET).cellEditor = branchEditor
+        table.columnModel.getColumn(CommitTableModel.COL_TARGET).cellRenderer = TargetCellRenderer()
 
         table.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(event: MouseEvent) {
@@ -654,13 +834,20 @@ class CustomPushDialog(
                 val modelColumn = table.convertColumnIndexToModel(viewColumn)
                 val modelRow = table.convertRowIndexToModel(viewRow)
                 when (modelColumn) {
-                    0 -> {
+                    CommitTableModel.COL_CHECK -> {
                         tableModel.toggleSelected(modelRow)
                         if (!table.isRowSelected(viewRow)) {
                             table.addRowSelectionInterval(viewRow, viewRow)
                         }
                     }
-                    5 -> if (!table.isEditing) table.editCellAt(viewRow, viewColumn)
+                    CommitTableModel.COL_SQUASH -> {
+                        tableModel.toggleSquash(modelRow)
+                        if (!table.isRowSelected(viewRow)) {
+                            table.addRowSelectionInterval(viewRow, viewRow)
+                        }
+                    }
+                    CommitTableModel.COL_TARGET, CommitTableModel.COL_AUTHOR ->
+                        if (!table.isEditing) table.editCellAt(viewRow, viewColumn)
                 }
             }
         })
@@ -714,6 +901,12 @@ class CustomPushDialog(
             isEnabled = settings.state.autoBranchNamingEnabled
             toolTipText = "Group commits by the configured patterns and fill target branches"
         })
+        toolbar.add(toolButton("Squash selected") { setSquashForSelected(true) }.apply {
+            toolTipText = "Tick Squash for every selected row (multi-row selection supported)"
+        })
+        toolbar.add(toolButton("Unsquash selected") { setSquashForSelected(false) }.apply {
+            toolTipText = "Untick Squash for every selected row"
+        })
 
         val panel = JPanel(BorderLayout())
         panel.add(toolbar, BorderLayout.NORTH)
@@ -730,6 +923,7 @@ class CustomPushDialog(
         flags.add(hooksCheck)
         flags.add(forceCheck)
         flags.add(cleanCheck)
+        flags.add(squashAllCheck)
 
         // Six non-target presets by default: an even two-row, three-column grid
         // with equal cells and consistent leading edges.
@@ -852,6 +1046,29 @@ class CustomPushDialog(
         setStatus(summary, warning = result.invalidPatterns.isNotEmpty() || skippedManual > 0)
     }
 
+    /** Master Squash box: checked only when every row is ticked (empty table: unchecked). */
+    private fun syncSquashAllCheck() {
+        val allTicked = tableModel.rows.isNotEmpty() && tableModel.rows.all { it.squash }
+        syncingSquashAll = true
+        try {
+            squashAllCheck.isSelected = allTicked
+            squashAllCheck.isEnabled = tableModel.rows.isNotEmpty()
+        } finally {
+            syncingSquashAll = false
+        }
+    }
+
+    /** Multi-select support for the per-row Squash boxes. */
+    private fun setSquashForSelected(squash: Boolean) {
+        val selectedRows = selectedModelRows()
+        if (selectedRows.isEmpty()) {
+            Messages.showInfoMessage(project, "Select one or more commit rows first.", "Custom Push")
+            return
+        }
+        if (table.isEditing) table.cellEditor?.stopCellEditing()
+        tableModel.setSquash(selectedRows, squash)
+    }
+
     private fun setTargetForSelected() {
         val selectedRows = selectedModelRows()
         if (selectedRows.isEmpty()) {
@@ -917,6 +1134,8 @@ class CustomPushDialog(
         refreshing = true
         val previousSelected = tableModel.selectedHashes()
         val previousTargets = tableModel.targetByHash()
+        val previousSquash = tableModel.squashByHash()
+        val previousAuthors = tableModel.authorByHash()
         val selectedViewRow = table.selectionModel.leadSelectionIndex
         val previousCurrentHash = if (selectedViewRow >= 0) {
             tableModel.commitAt(table.convertRowIndexToModel(selectedViewRow))?.hash
@@ -942,7 +1161,10 @@ class CustomPushDialog(
                     setOKActionEnabled(tableModel.rows.isNotEmpty() && !refreshing)
                     return@invokeLater
                 }
-                applyRefreshedSnapshot(refreshed, previousSelected, previousTargets, previousCurrentHash, fromPush)
+                applyRefreshedSnapshot(
+                    refreshed, previousSelected, previousTargets, previousSquash, previousAuthors,
+                    previousCurrentHash, fromPush,
+                )
             }, ModalityState.any())
         }
     }
@@ -951,12 +1173,16 @@ class CustomPushDialog(
         refreshed: GitSnapshot,
         previousSelected: Set<String>,
         previousTargets: Map<String, String>,
+        previousSquash: Map<String, Boolean>,
+        previousAuthors: Map<String, String>,
         previousCurrentHash: String?,
         fromPush: Boolean,
     ) {
         snapshot = refreshed
         tableModel.setDefaultTarget(refreshed.defaultTargetBranch)
-        val outcome = tableModel.replaceCommits(refreshed.commits, previousSelected, previousTargets)
+        val outcome = tableModel.replaceCommits(
+            refreshed.commits, previousSelected, previousTargets, previousSquash, previousAuthors,
+        )
         branchEditor.setBranches(refreshed.knownTargetBranches)
         updateHeader()
         updateEmptyText()
@@ -1003,18 +1229,18 @@ class CustomPushDialog(
             return
         }
         val selected = tableModel.selectedRowIndexes()
-        val plan = PushPlanBuilder.build(
-            snapshot.commits,
-            tableModel.selectedHashes(),
-            tableModel.targetByHash(),
-            snapshot.defaultRemote,
-            snapshot.defaultTargetBranch,
-        )
+        val choices = tableModel.rewriteChoices()
+        val rawPlan = rawPlan()
         if (cleanCheck.isSelected) {
-            updateCleanSummary(plan)
+            updateCleanSummary(rawPlan, choices)
             return
         }
-        val hasIssues = plan.errors.isNotEmpty() || plan.warnings.isNotEmpty()
+        val rebuiltBranches = RebuildPlanner.branchesToRebuild(rawPlan, choices)
+        val plan = if (rebuiltBranches.isEmpty()) rawPlan else rawPlan(rebuiltBranches)
+        val authorIssues = tableModel.invalidAuthors().map { (index, problem) ->
+            "${tableModel.rows[index].commit.shortHash}: $problem"
+        }
+        val hasIssues = plan.errors.isNotEmpty() || plan.warnings.isNotEmpty() || authorIssues.isNotEmpty()
         val html = buildString {
             append("<html>")
             append(selected.size).append(" of ").append(snapshot.commits.size).append(" commit(s) selected")
@@ -1022,21 +1248,40 @@ class CustomPushDialog(
                 append(" &middot; target: ")
                 append(escapeHtml(plan.groups.joinToString(", ") { it.branch }))
             }
+            if (choices.squashHashes.isNotEmpty()) {
+                append(" &middot; squash: ").append(choices.squashHashes.size).append(" ticked")
+            }
+            if (choices.authorOverrides.isNotEmpty()) {
+                append(" &middot; author edits: ").append(choices.authorOverrides.size)
+            }
+            if (rebuiltBranches.isNotEmpty()) {
+                append(" &middot; rebuilt for this push: ")
+                append(escapeHtml(rebuiltBranches.sorted().joinToString(", ")))
+            }
             plan.errors.take(3).forEach { append("<br>").append(escapeHtml(it)) }
             if (plan.errors.size > 3) {
                 append("<br>").append(plan.errors.size - 3).append(" more error(s)")
             }
+            authorIssues.take(3).forEach { append("<br>").append(escapeHtml(it)) }
             plan.warnings.forEach { append("<br>Warning: ").append(escapeHtml(it)) }
             append("</html>")
         }
         summaryLabel.text = html
         summaryLabel.foreground = if (hasIssues) UIUtil.getErrorForeground() else UIUtil.getLabelForeground()
-        summaryLabel.toolTipText = (plan.errors + plan.warnings).joinToString("\n").ifBlank { null }
+        summaryLabel.toolTipText = (plan.errors + authorIssues + plan.warnings).joinToString("\n").ifBlank { null }
     }
 
-    private fun updateCleanSummary(plan: PushPlan) {
-        val cleanPlan = CleanBranchPlanner.build(plan, snapshot.defaultTargetBranch)
-        val issues = plan.errors + cleanPlan.errors + cleanPlan.warnings
+    private fun updateCleanSummary(plan: PushPlan, choices: RewriteChoices) {
+        val cleanPlan = CleanBranchPlanner.build(
+            plan,
+            snapshot.defaultTargetBranch,
+            squashHashes = choices.squashHashes,
+            authorOverrides = choices.authorOverrides,
+        )
+        val authorIssues = tableModel.invalidAuthors().map { (index, problem) ->
+            "${tableModel.rows[index].commit.shortHash}: $problem"
+        }
+        val issues = plan.errors + cleanPlan.errors + cleanPlan.warnings + authorIssues
         val baseLabel = if (snapshot.upstreamBranchName == null) {
             "needs an upstream branch"
         } else {
@@ -1046,9 +1291,21 @@ class CustomPushDialog(
             append("<html><b>Clean branches</b> &middot; base: ").append(escapeHtml(baseLabel))
             append(" &middot; MR target: ").append(escapeHtml(cleanPlan.baseBranch))
             append(" &middot; squash: on")
+            if (choices.squashHashes.isNotEmpty()) {
+                append(" &middot; squash ticks: ").append(choices.squashHashes.size)
+            }
+            if (choices.authorOverrides.isNotEmpty()) {
+                append(" &middot; author edits: ").append(choices.authorOverrides.size)
+            }
             cleanPlan.groups.forEachIndexed { index, group ->
                 append("<br>").append(index + 1).append(". ").append(escapeHtml(group.branch))
-                    .append(" &#8212; ").append(group.commitCount).append(" commit(s)")
+                    .append(" &#8212; ")
+                if (group.generatedCommitCount != group.commitCount) {
+                    append(group.commitCount).append(" commit(s) &#8594; ")
+                        .append(group.generatedCommitCount).append(" generated commit(s)")
+                } else {
+                    append(group.commitCount).append(" commit(s)")
+                }
             }
             if (cleanPlan.groups.isEmpty()) {
                 append("<br>No target branch will be pushed.")
@@ -1057,6 +1314,7 @@ class CustomPushDialog(
             plan.errors.forEach { append("<br>").append(escapeHtml(it)) }
             cleanPlan.errors.forEach { append("<br>").append(escapeHtml(it)) }
             cleanPlan.warnings.forEach { append("<br>Warning: ").append(escapeHtml(it)) }
+            authorIssues.forEach { append("<br>").append(escapeHtml(it)) }
             append("</html>")
         }
         summaryLabel.text = html
@@ -1095,6 +1353,46 @@ class CustomPushDialog(
             } else {
                 label.foreground = normalColor
                 label.toolTipText = raw
+            }
+            return label
+        }
+    }
+
+    /** Author cells are editable as `Name <email>`; invalid text is shown in red. */
+    private inner class AuthorCellRenderer : DefaultTableCellRenderer() {
+        override fun getTableCellRendererComponent(
+            table: JTable?,
+            value: Any?,
+            isSelected: Boolean,
+            hasFocus: Boolean,
+            row: Int,
+            column: Int,
+        ): JComponent {
+            val label = super.getTableCellRendererComponent(
+                table,
+                value,
+                isSelected,
+                hasFocus,
+                row,
+                column,
+            ) as JLabel
+            val normalColor = label.foreground
+            val raw = value?.toString() ?: ""
+            val model = table?.model as? CommitTableModel
+            val modelRow = if (table != null && row >= 0) table.convertRowIndexToModel(row) else -1
+            val problem = if (model != null && modelRow in model.rows.indices) {
+                model.rows[modelRow].authorProblem()
+            } else {
+                AuthorText.validate(raw)
+            }
+            if (problem != null) {
+                label.foreground = UIUtil.getErrorForeground()
+                label.toolTipText = problem
+            } else {
+                label.foreground = normalColor
+                label.toolTipText = "$raw — click to edit (Name <email>). Editing rebuilds " +
+                    "this ticket's generated commits for this push. For a squashed run only the newest " +
+                    "ticked commit's author is used."
             }
             return label
         }
